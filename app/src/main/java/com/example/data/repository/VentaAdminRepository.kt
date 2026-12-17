@@ -41,6 +41,26 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import java.util.UUID
 
+fun calculateMatchScore(
+    placement: Long,
+    kills: Long,
+    killPointsPerKill: Long,
+    booyahBonus: Long,
+    topThreeBonus: Long
+): Triple<Long, Long, Long> {
+    val safePlacement = placement.coerceIn(1L, 100L)
+    val safeKills = kills.coerceIn(0L, 100L)
+    val killPts = safeKills * killPointsPerKill.coerceAtLeast(0L)
+    val placementPts = when (safePlacement) {
+        1L -> booyahBonus.coerceAtLeast(0L)
+        2L, 3L -> topThreeBonus.coerceAtLeast(0L)
+        in 4L..6L -> 3L
+        in 7L..10L -> 1L
+        else -> 0L
+    }
+    return Triple(placementPts, killPts, placementPts + killPts)
+}
+
 class VentaAdminRepository(
     private val db: FirebaseFirestore,
     private val auth: FirebaseAuth = Firebase.auth
@@ -538,6 +558,21 @@ class VentaAdminRepository(
         }
     }
 
+    suspend fun deleteMatch(matchId: String, roundName: String): Result<Unit> {
+        val path = "matches/$matchId"
+        return try {
+            requireUserId()
+            db.collection("matches").document(matchId).delete().await()
+            writeAudit("DELETE_MATCH", "MATCH", matchId, "Deleted match schedule $roundName")
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun saveMatchResult(
         tournament: Tournament,
         matchId: String,
@@ -554,15 +589,13 @@ class VentaAdminRepository(
             requireUserId()
             val safePlacement = placement.coerceIn(1L, 100L)
             val safeKills = kills.coerceIn(0L, 100L)
-            val killPts = safeKills * tournament.killPoints
-            val placementPts = when (safePlacement) {
-                1L -> tournament.booyahBonus
-                2L, 3L -> tournament.topThreeBonus
-                in 4L..6L -> 3L
-                in 7L..10L -> 1L
-                else -> 0L
-            }
-            val totalPts = killPts + placementPts
+            val (placementPts, killPts, totalPts) = calculateMatchScore(
+                placement = safePlacement,
+                kills = safeKills,
+                killPointsPerKill = tournament.killPoints,
+                booyahBonus = tournament.booyahBonus,
+                topThreeBonus = tournament.topThreeBonus
+            )
             val booyah = safePlacement == 1L
 
             db.collection("results").document(resultId).set(
@@ -587,6 +620,20 @@ class VentaAdminRepository(
             ).await()
 
             if (published) {
+                runCatching {
+                    val userRef = db.collection("users").document(participantId)
+                    if (userRef.get().await().exists()) {
+                        userRef.update(
+                            mapOf(
+                                "matchesPlayed" to FieldValue.increment(1L),
+                                "totalKills" to FieldValue.increment(safeKills),
+                                "wins" to FieldValue.increment(if (booyah) 1L else 0L),
+                                "totalPoints" to FieldValue.increment(totalPts),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        ).await()
+                    }
+                }
                 sendBroadcastNotification(
                     title = "Results Published: ${tournament.title}",
                     body = "$participantName scored $totalPts pts ($safeKills kills, #$safePlacement).",

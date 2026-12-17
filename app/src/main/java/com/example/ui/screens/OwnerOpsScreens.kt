@@ -98,6 +98,7 @@ fun OwnerResultsTab(
     var tourExpanded by remember { mutableStateOf(false) }
     val tourMatches = remember(matches, selectedTour.id) { matches.filter { it.tournamentId == selectedTour.id } }
     var selectedMatch by remember(tourMatches) { mutableStateOf(tourMatches.firstOrNull() ?: matches.first()) }
+    var matchExpanded by remember { mutableStateOf(false) }
     var participantName by remember { mutableStateOf("") }
     var participantId by remember { mutableStateOf("") }
     var freeFireUid by remember { mutableStateOf("") }
@@ -134,6 +135,31 @@ fun OwnerResultsTab(
                                     selectedTour = t
                                     tourExpanded = false
                                 })
+                            }
+                        }
+                    }
+
+                    if (tourMatches.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        ExposedDropdownMenuBox(expanded = matchExpanded, onExpandedChange = { matchExpanded = !matchExpanded }) {
+                            OutlinedTextField(
+                                value = "${selectedMatch.roundName} (#${selectedMatch.matchNumber})",
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Match") },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = matchExpanded) },
+                                modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth()
+                            )
+                            ExposedDropdownMenu(expanded = matchExpanded, onDismissRequest = { matchExpanded = false }) {
+                                tourMatches.forEach { m ->
+                                    DropdownMenuItem(
+                                        text = { Text("${m.roundName} (#${m.matchNumber})") },
+                                        onClick = {
+                                            selectedMatch = m
+                                            matchExpanded = false
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -195,17 +221,16 @@ fun OwnerResultsTab(
 
                     val place = (placementStr.toLongOrNull() ?: 1L).coerceIn(1L, 100L)
                     val kills = (killsStr.toLongOrNull() ?: 0L).coerceIn(0L, 100L)
-                    val pPts = when (place) {
-                        1L -> selectedTour.booyahBonus
-                        2L, 3L -> selectedTour.topThreeBonus
-                        in 4L..6L -> 3L
-                        in 7L..10L -> 1L
-                        else -> 0L
-                    }
-                    val kPts = kills * selectedTour.killPoints
+                    val (pPts, kPts, totalPreview) = com.example.data.repository.calculateMatchScore(
+                        placement = place,
+                        kills = kills,
+                        killPointsPerKill = selectedTour.killPoints,
+                        booyahBonus = selectedTour.booyahBonus,
+                        topThreeBonus = selectedTour.topThreeBonus
+                    )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "Preview: Placement $pPts pts + Kills $kPts pts = ${pPts + kPts} TOTAL PTS",
+                        "Preview: Placement $pPts pts + Kills $kPts pts = $totalPreview TOTAL PTS",
                         style = MaterialTheme.typography.labelLarge,
                         color = VentaGold
                     )

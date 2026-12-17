@@ -190,10 +190,17 @@ fun PlayerProfileScreen(
     onSaveProfile: (name: String, ffName: String, ffUid: String, photoUrl: String?) -> Unit,
     onOpenOwnerDashboard: () -> Unit,
     onOpenMatchHistory: () -> Unit,
+    onOpenNotifications: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onOpenSupport: () -> Unit,
-    onOpenPaymentsInfo: () -> Unit
+    onOpenPaymentsInfo: () -> Unit,
+    onSignOutComplete: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+    var isSigningOut by remember { mutableStateOf(false) }
+
     val profile = (profileState as? UiState.Success)?.data
     var showEditDialog by remember { mutableStateOf(false) }
 
@@ -301,10 +308,38 @@ fun PlayerProfileScreen(
             }
         }
 
+        ProfileMenuTile(Icons.Default.Notifications, "Notifications", "Room releases, results & arena alerts", onOpenNotifications, "menu_notifications")
         ProfileMenuTile(Icons.Default.History, "Match History", "Completed Free Fire matches & points", onOpenMatchHistory, "menu_match_history")
         ProfileMenuTile(Icons.Default.AccountBalanceWallet, "Entry & Payment Info", "Free tournaments active • Paid gateway status", onOpenPaymentsInfo, "menu_payments")
         ProfileMenuTile(Icons.AutoMirrored.Filled.HelpOutline, "Help & Support", "Submit tickets and track staff responses", onOpenSupport, "menu_support")
         ProfileMenuTile(Icons.Default.Settings, "Settings", "Notifications, privacy, terms & logout", onOpenSettings, "menu_settings")
+
+        OutlinedButton(
+            onClick = {
+                if (!isSigningOut) {
+                    isSigningOut = true
+                    signOutUser(credentialManager, scope) {
+                        isSigningOut = false
+                        onSignOutComplete()
+                    }
+                }
+            },
+            enabled = !isSigningOut,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp)
+                .testTag("profile_logout_btn"),
+            border = BorderStroke(1.dp, DangerRed),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = DangerRed)
+        ) {
+            if (isSigningOut) {
+                androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(20.dp), color = DangerRed, strokeWidth = 2.dp)
+            } else {
+                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("SIGN OUT", style = MaterialTheme.typography.labelLarge)
+            }
+        }
     }
 
     if (showEditDialog && profile != null) {
@@ -493,7 +528,8 @@ fun MatchHistoryScreen(
 fun SettingsScreen(
     profile: UserProfile?,
     onBack: () -> Unit,
-    onUpdatePrefs: (Boolean, Boolean, Boolean) -> Unit
+    onUpdatePrefs: (Boolean, Boolean, Boolean) -> Unit,
+    onSignOutComplete: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -504,6 +540,7 @@ fun SettingsScreen(
     var promoAlerts by remember(profile) { mutableStateOf(profile?.promoAlertsEnabled ?: true) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
     var showTermsDialog by remember { mutableStateOf(false) }
+    var isSigningOut by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -571,7 +608,16 @@ fun SettingsScreen(
             }
 
             OutlinedButton(
-                onClick = { signOutUser(credentialManager, scope) },
+                onClick = {
+                    if (!isSigningOut) {
+                        isSigningOut = true
+                        signOutUser(credentialManager, scope) {
+                            isSigningOut = false
+                            onSignOutComplete()
+                        }
+                    }
+                },
+                enabled = !isSigningOut,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
@@ -579,9 +625,13 @@ fun SettingsScreen(
                 border = BorderStroke(1.dp, DangerRed),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = DangerRed)
             ) {
-                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("SIGN OUT", style = MaterialTheme.typography.labelLarge)
+                if (isSigningOut) {
+                    androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(20.dp), color = DangerRed, strokeWidth = 2.dp)
+                } else {
+                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("SIGN OUT", style = MaterialTheme.typography.labelLarge)
+                }
             }
         }
     }

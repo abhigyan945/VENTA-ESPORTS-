@@ -97,9 +97,21 @@ class VentaPlayerRepository(
             check(uid == user.uid)
             val docRef = db.collection("users").document(uid)
             val existing = docRef.get().await()
+            val shouldBeOwner = com.example.data.firebase.isBootstrapOwnerUser(user)
             if (existing.exists()) {
-                val profile = existing.toObject(UserProfile::class.java, ServerTimestampBehavior.ESTIMATE)
+                var profile = existing.toObject(UserProfile::class.java, ServerTimestampBehavior.ESTIMATE)
                     ?: UserProfile(userId = uid)
+                if (shouldBeOwner && profile.role != UserRole.OWNER.name) {
+                    runCatching {
+                        docRef.update(
+                            mapOf(
+                                "role" to UserRole.OWNER.name,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        ).await()
+                        profile = profile.copy(role = UserRole.OWNER.name)
+                    }
+                }
                 Result.success(profile)
             } else {
                 val safeName = (user.displayName?.takeIf { it.isNotBlank() } ?: "VentaPlayer").take(60)
@@ -124,9 +136,24 @@ class VentaPlayerRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 ).filterValues { it != null }
                 docRef.set(payload).await()
+                if (shouldBeOwner) {
+                    runCatching {
+                        docRef.update(
+                            mapOf(
+                                "role" to UserRole.OWNER.name,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        ).await()
+                    }
+                }
                 val created = docRef.get().await()
                     .toObject(UserProfile::class.java, ServerTimestampBehavior.ESTIMATE)
-                    ?: UserProfile(userId = uid, displayName = safeName, email = safeEmail)
+                    ?: UserProfile(
+                        userId = uid,
+                        displayName = safeName,
+                        email = safeEmail,
+                        role = if (shouldBeOwner) UserRole.OWNER.name else UserRole.PLAYER.name
+                    )
                 Result.success(created)
             }
         } catch (e: CancellationException) {

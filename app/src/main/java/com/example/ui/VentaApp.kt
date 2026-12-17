@@ -33,6 +33,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -50,11 +51,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.R
+import com.example.data.firebase.AppUserRole
 import com.example.data.firebase.PreferencesManager
-import com.example.data.firebase.authStateFlow
+import com.example.data.firebase.resolveUserRole
 import com.example.data.model.RegistrationStatus
 import com.example.data.repository.VentaAdminRepository
 import com.example.data.repository.VentaPlayerRepository
+import com.example.ui.components.EsportsLoadingState
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.HelpSupportScreen
 import com.example.ui.screens.HomeDashboardScreen
@@ -83,6 +86,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.delay
 
 private enum class MainTab(
     val label: String,
@@ -113,7 +117,15 @@ private sealed interface SubScreen {
 @Composable
 fun VentaApp(auth: FirebaseAuth = Firebase.auth) {
     var splashDone by rememberSaveable { mutableStateOf(false) }
-    val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    var currentUser by remember { mutableStateOf(auth.currentUser) }
+
+    DisposableEffect(auth) {
+        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+            currentUser = firebaseAuth.currentUser
+        }
+        auth.addAuthStateListener(listener)
+        onDispose { auth.removeAuthStateListener(listener) }
+    }
 
     if (!splashDone) {
         VentaSplashScreen(onSplashFinished = { splashDone = true })
@@ -122,16 +134,28 @@ fun VentaApp(auth: FirebaseAuth = Firebase.auth) {
 
     val user = currentUser
     if (user == null) {
-        AuthScreen(onAuthSuccess = {})
+        AuthScreen(
+            onAuthSuccess = {
+                currentUser = auth.currentUser
+            }
+        )
     } else {
         key(user.uid) {
-            AuthenticatedVentaShell(currentUserId = user.uid)
+            AuthenticatedVentaShell(
+                currentUserId = user.uid,
+                onSignOutComplete = {
+                    currentUser = auth.currentUser
+                }
+            )
         }
     }
 }
 
 @Composable
-private fun AuthenticatedVentaShell(currentUserId: String) {
+private fun AuthenticatedVentaShell(
+    currentUserId: String,
+    onSignOutComplete: () -> Unit
+) {
     val playerVm: VentaPlayerViewModel = viewModel(
         key = currentUserId,
         factory = viewModelFactory {
@@ -166,7 +190,8 @@ private fun AuthenticatedVentaShell(currentUserId: String) {
     val isSubmitting by playerVm.isSubmitting.collectAsStateWithLifecycle()
 
     val myPerm = (myAdminState as? UiState.Success)?.data
-    val hasStaffAccess = playerVm.isOwner || myPerm != null
+    val effectiveRole = resolveUserRole(playerVm.isOwner, myPerm)
+    val hasStaffAccess = effectiveRole != AppUserRole.PLAYER
 
     val profile = (profileState as? UiState.Success)?.data
     val tournaments = (tournamentsState as? UiState.Success)?.data.orEmpty()
@@ -175,8 +200,34 @@ private fun AuthenticatedVentaShell(currentUserId: String) {
     val matches = (matchesState as? UiState.Success)?.data.orEmpty()
 
     var activeTab by remember { mutableStateOf(MainTab.HOME) }
-    var subScreen by remember { mutableStateOf<SubScreen>(SubScreen.None) }
+    var subScreen by remember {
+        mutableStateOf<SubScreen>(
+            if (playerVm.isOwner) SubScreen.OwnerConsole else SubScreen.None
+        )
+    }
+    var roleResolved by remember { mutableStateOf(playerVm.isOwner) }
     val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(playerVm.isOwner, myAdminState) {
+        if (!roleResolved) {
+            if (playerVm.isOwner) {
+                subScreen = SubScreen.OwnerConsole
+                roleResolved = true
+            } else if (myAdminState !is UiState.Loading) {
+                if ((myAdminState as? UiState.Success)?.data != null) {
+                    subScreen = SubScreen.OwnerConsole
+                }
+                roleResolved = true
+            }
+        }
+    }
+
+    LaunchedEffect(currentUserId) {
+        if (!roleResolved) {
+            delay(2500L)
+            roleResolved = true
+        }
+    }
 
     LaunchedEffect(actionMessage) {
         val msg = actionMessage
@@ -184,6 +235,17 @@ private fun AuthenticatedVentaShell(currentUserId: String) {
             snackbarHostState.showSnackbar(msg)
             playerVm.clearMessage()
         }
+    }
+
+    if (!roleResolved) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(ObsidianBg)
+        ) {
+            EsportsLoadingState("Verifying account role...")
+        }
+        return
     }
 
     if (subScreen != SubScreen.None) {
@@ -229,7 +291,8 @@ private fun AuthenticatedVentaShell(currentUserId: String) {
                 OwnerDashboardScreen(
                     adminVm = adminVm,
                     myPerm = myPerm,
-                    onBack = { subScreen = SubScreen.None }
+                    onBack = { subScreen = SubScreen.None },
+                    onSignOutComplete = onSignOutComplete
                 )
             }
         }
@@ -400,7 +463,8 @@ private fun AuthenticatedVentaShell(currentUserId: String) {
                         SubScreen.Settings -> SettingsScreen(
                             profile = profile,
                             onBack = { subScreen = SubScreen.None },
-                            onUpdatePrefs = { a, m, p -> playerVm.updateNotificationPrefs(a, m, p) }
+                            onUpdatePrefs = { a, m, p -> playerVm.updateNotificationPrefs(a, m, p) },
+                            onSignOutComplete = onSignOutComplete
                         )
 
                         SubScreen.HelpSupport -> HelpSupportScreen(
@@ -465,9 +529,11 @@ private fun AuthenticatedVentaShell(currentUserId: String) {
                                     },
                                     onOpenOwnerDashboard = { subScreen = SubScreen.OwnerConsole },
                                     onOpenMatchHistory = { subScreen = SubScreen.MatchHistory },
+                                    onOpenNotifications = { subScreen = SubScreen.Notifications },
                                     onOpenSettings = { subScreen = SubScreen.Settings },
                                     onOpenSupport = { subScreen = SubScreen.HelpSupport },
-                                    onOpenPaymentsInfo = { subScreen = SubScreen.PaymentsInfo }
+                                    onOpenPaymentsInfo = { subScreen = SubScreen.PaymentsInfo },
+                                    onSignOutComplete = onSignOutComplete
                                 )
                             }
                         }

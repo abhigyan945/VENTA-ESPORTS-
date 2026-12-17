@@ -123,10 +123,7 @@ class VentaPlayerViewModel(
     val isSubmitting: StateFlow<Boolean> = _isSubmitting.asStateFlow()
 
     val isOwner: Boolean
-        get() {
-            val u = Firebase.auth.currentUser ?: return false
-            return u.email.equals(BOOTSTRAP_OWNER_EMAIL, ignoreCase = true) && u.isEmailVerified
-        }
+        get() = com.example.data.firebase.isBootstrapOwnerUser(Firebase.auth.currentUser)
 
     init {
         viewModelScope.launch {

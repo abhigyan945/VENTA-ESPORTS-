@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
@@ -27,7 +28,9 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -47,17 +50,19 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.firebase.signOutUser
 import com.example.data.model.AdminPermission
 import com.example.data.model.MatchSchedule
 import com.example.data.model.MatchStatus
@@ -86,13 +91,45 @@ import com.example.ui.theme.VentaOrange
 import com.example.ui.viewmodel.UiState
 import com.example.ui.viewmodel.VentaAdminViewModel
 
+enum class OwnerTab(val label: String) {
+    OVERVIEW("Overview"),
+    TOURNAMENTS("Tournaments"),
+    PLAYERS("Players"),
+    MATCHES("Matches & Room"),
+    RESULTS("Results"),
+    CONTENT("Content"),
+    PAYMENTS("Payments"),
+    STAFF_AUDIT("Staff & Audit")
+}
+
+fun authorizedOwnerTabs(isOwner: Boolean, myPerm: AdminPermission?): List<OwnerTab> {
+    if (isOwner) return OwnerTab.entries
+    if (myPerm == null) return listOf(OwnerTab.OVERVIEW)
+    return buildList {
+        add(OwnerTab.OVERVIEW)
+        if (myPerm.manageTournaments) add(OwnerTab.TOURNAMENTS)
+        if (myPerm.managePlayers) add(OwnerTab.PLAYERS)
+        if (myPerm.manageMatches || myPerm.manageTournaments) add(OwnerTab.MATCHES)
+        if (myPerm.manageResults) add(OwnerTab.RESULTS)
+        if (myPerm.manageContent) add(OwnerTab.CONTENT)
+        if (myPerm.managePayments) add(OwnerTab.PAYMENTS)
+        if (myPerm.manageSupport) add(OwnerTab.STAFF_AUDIT)
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OwnerDashboardScreen(
     adminVm: VentaAdminViewModel,
     myPerm: AdminPermission?,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onSignOutComplete: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+    var isSigningOut by remember { mutableStateOf(false) }
+
     val tournaments by adminVm.allTournaments.collectAsStateWithLifecycle()
     val users by adminVm.allUsers.collectAsStateWithLifecycle()
     val registrations by adminVm.allRegistrations.collectAsStateWithLifecycle()
@@ -106,11 +143,10 @@ fun OwnerDashboardScreen(
     val auditLogs by adminVm.auditLogs.collectAsStateWithLifecycle()
     val isBusy by adminVm.isBusy.collectAsStateWithLifecycle()
 
-    val tabs = listOf(
-        "Overview", "Tournaments", "Players", "Matches & Room",
-        "Results", "Content", "Payments", "Staff & Audit"
-    )
-    var selectedTab by remember { mutableIntStateOf(0) }
+    val visibleTabs = remember(adminVm.isOwner, myPerm) {
+        authorizedOwnerTabs(adminVm.isOwner, myPerm)
+    }
+    var selectedTab by remember(visibleTabs) { mutableStateOf(OwnerTab.OVERVIEW) }
 
     val tourList = (tournaments as? UiState.Success)?.data.orEmpty()
     val userList = (users as? UiState.Success)?.data.orEmpty()
@@ -133,16 +169,49 @@ fun OwnerDashboardScreen(
             title = {
                 Column {
                     Text(
-                        if (adminVm.isOwner) "OWNER COMMAND CENTER" else "STAFF DASHBOARD",
+                        if (adminVm.isOwner) "OWNER COMMAND CENTER" else "ADMIN STAFF DASHBOARD",
                         style = MaterialTheme.typography.titleLarge,
                         color = VentaGold
                     )
-                    Text("Mobile Arena Operations", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                    Text(
+                        if (adminVm.isOwner) "Full Owner Operations" else "Authorized Staff Operations",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextSecondary
+                    )
                 }
             },
             navigationIcon = {
                 IconButton(onClick = onBack, modifier = Modifier.testTag("owner_back_btn")) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Player View", tint = TextPrimary)
+                }
+            },
+            actions = {
+                TextButton(
+                    onClick = onBack,
+                    modifier = Modifier.testTag("owner_player_view_btn")
+                ) {
+                    Icon(Icons.Default.SportsEsports, contentDescription = null, tint = VentaOrange, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Player", color = VentaOrange)
+                }
+                IconButton(
+                    onClick = {
+                        if (!isSigningOut) {
+                            isSigningOut = true
+                            signOutUser(credentialManager, scope) {
+                                isSigningOut = false
+                                onSignOutComplete()
+                            }
+                        }
+                    },
+                    enabled = !isSigningOut,
+                    modifier = Modifier.testTag("owner_logout_btn")
+                ) {
+                    if (isSigningOut) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), color = DangerRed, strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Sign Out", tint = DangerRed)
+                    }
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = SlateSurface)
@@ -153,12 +222,12 @@ fun OwnerDashboardScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.background(SlateSurface)
         ) {
-            items(tabs.indices.toList()) { idx ->
+            items(visibleTabs) { tab ->
                 FilterChip(
-                    selected = selectedTab == idx,
-                    onClick = { selectedTab = idx },
-                    label = { Text(tabs[idx]) },
-                    modifier = Modifier.testTag("owner_tab_$idx"),
+                    selected = selectedTab == tab,
+                    onClick = { selectedTab = tab },
+                    label = { Text(tab.label) },
+                    modifier = Modifier.testTag("owner_tab_${tab.ordinal}"),
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = VentaOrange,
                         selectedLabelColor = ObsidianBg,
@@ -170,34 +239,35 @@ fun OwnerDashboardScreen(
         }
 
         when (selectedTab) {
-            0 -> OwnerOverviewTab(
+            OwnerTab.OVERVIEW -> OwnerOverviewTab(
                 tourCount = tourList.size,
                 playerCount = userList.size,
                 regCount = regList.size,
                 openTickets = ticketList.count { it.status != "RESOLVED" },
                 matchCount = matchList.size,
+                visibleTabs = visibleTabs,
                 onJump = { selectedTab = it }
             )
-            1 -> OwnerTournamentsTab(
+            OwnerTab.TOURNAMENTS -> OwnerTournamentsTab(
                 tournaments = tourList,
                 canManage = adminVm.isOwner || (myPerm?.manageTournaments == true),
                 isBusy = isBusy,
                 adminVm = adminVm
             )
-            2 -> OwnerPlayersTab(
+            OwnerTab.PLAYERS -> OwnerPlayersTab(
                 users = userList,
                 registrations = regList,
                 canManage = adminVm.isOwner || (myPerm?.managePlayers == true),
                 adminVm = adminVm
             )
-            3 -> OwnerMatchesTab(
+            OwnerTab.MATCHES -> OwnerMatchesTab(
                 tournaments = tourList,
                 matches = matchList,
-                canManage = adminVm.isOwner || (myPerm?.manageMatches == true),
+                canManage = adminVm.isOwner || (myPerm?.manageMatches == true) || (myPerm?.manageTournaments == true),
                 isBusy = isBusy,
                 adminVm = adminVm
             )
-            4 -> OwnerResultsTab(
+            OwnerTab.RESULTS -> OwnerResultsTab(
                 tournaments = tourList,
                 matches = matchList,
                 registrations = regList,
@@ -206,21 +276,21 @@ fun OwnerDashboardScreen(
                 isBusy = isBusy,
                 adminVm = adminVm
             )
-            5 -> OwnerContentTab(
+            OwnerTab.CONTENT -> OwnerContentTab(
                 tournaments = tourList,
                 announcements = annList,
                 canManage = adminVm.isOwner || (myPerm?.manageContent == true),
                 isBusy = isBusy,
                 adminVm = adminVm
             )
-            6 -> OwnerPaymentsTab(
+            OwnerTab.PAYMENTS -> OwnerPaymentsTab(
                 paymentAccount = payAcc,
                 transactions = txList,
                 isOwner = adminVm.isOwner,
                 canManagePayments = adminVm.isOwner || (myPerm?.managePayments == true),
                 adminVm = adminVm
             )
-            else -> OwnerStaffAndAuditTab(
+            OwnerTab.STAFF_AUDIT -> OwnerStaffAndAuditTab(
                 isOwner = adminVm.isOwner,
                 users = userList,
                 admins = adminList,
@@ -240,7 +310,8 @@ private fun OwnerOverviewTab(
     regCount: Int,
     openTickets: Int,
     matchCount: Int,
-    onJump: (Int) -> Unit
+    visibleTabs: List<OwnerTab>,
+    onJump: (OwnerTab) -> Unit
 ) {
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
@@ -265,16 +336,16 @@ private fun OwnerOverviewTab(
             Text("QUICK ACTIONS", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
         }
         val actions = listOf(
-            Triple("Create / Edit Free Fire Tournament", "Manage Solo, Duo, Squad slots & prizes", 1),
-            Triple("Configure Match & Room Credentials", "Set Room ID, Password & Release Time", 3),
-            Triple("Score Match & Update Leaderboard", "Enter kills & placements, declare winners", 4),
-            Triple("Publish Banner or Send Notification", "Broadcast alerts to all players", 5),
-            Triple("Players & Registrations", "Verify UIDs, check-in or suspend accounts", 2),
-            Triple("Payment Gateway & Reports", "View onboarding compliance & ledger (Disabled)", 6),
-            Triple("Staff Permissions, Tickets & Audit Logs", "Authorize admins & review audit history", 7)
-        )
-        items(actions) { (title, sub, tabIndex) ->
-            VentaSurfaceCard(onClick = { onJump(tabIndex) }) {
+            Triple("Create / Edit Free Fire Tournament", "Manage Solo, Duo, Squad slots & prizes", OwnerTab.TOURNAMENTS),
+            Triple("Configure Match & Room Credentials", "Set Room ID, Password & Release Time", OwnerTab.MATCHES),
+            Triple("Score Match & Update Leaderboard", "Enter kills & placements, declare winners", OwnerTab.RESULTS),
+            Triple("Publish Banner or Send Notification", "Broadcast alerts to all players", OwnerTab.CONTENT),
+            Triple("Players & Registrations", "Verify UIDs, check-in or suspend accounts", OwnerTab.PLAYERS),
+            Triple("Payment Gateway & Reports", "View onboarding compliance & ledger (Disabled)", OwnerTab.PAYMENTS),
+            Triple("Staff Permissions, Tickets & Audit Logs", "Authorize admins & review audit history", OwnerTab.STAFF_AUDIT)
+        ).filter { it.third in visibleTabs }
+        items(actions) { (title, sub, targetTab) ->
+            VentaSurfaceCard(onClick = { onJump(targetTab) }) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -362,10 +433,18 @@ private fun OwnerTournamentsTab(
             existing = editing,
             isBusy = isBusy,
             onDismiss = { showForm = false },
-            onSave = { title, mode, mapName, prizePool, p1, p2, p3, maxSlots, rules, bannerKey, startOffsetHrs, killPts, booyahPts, top3Pts, published, status ->
+            onSave = { title, mode, mapName, prizePool, p1, p2, p3, maxSlots, rules, bannerKey, startOffsetHrs, keepExistingSchedule, killPts, booyahPts, top3Pts, published, status ->
                 val now = System.currentTimeMillis()
-                val startMillis = now + startOffsetHrs * 3600_000L
-                val deadlineMillis = startMillis - 900_000L
+                val startMillis = if (editing != null && keepExistingSchedule) {
+                    editing!!.startTimeMillis
+                } else {
+                    now + startOffsetHrs * 3600_000L
+                }
+                val deadlineMillis = if (editing != null && keepExistingSchedule) {
+                    editing!!.registrationDeadlineMillis
+                } else {
+                    startMillis - 900_000L
+                }
                 adminVm.saveTournament(
                     existingId = editing?.id,
                     title = title,
@@ -400,8 +479,8 @@ private fun TournamentEditorDialog(
     onSave: (
         title: String, mode: TournamentMode, mapName: String, prizePool: String,
         p1: String, p2: String, p3: String, maxSlots: Long, rules: String,
-        bannerKey: String, startOffsetHrs: Long, killPts: Long, booyahPts: Long,
-        top3Pts: Long, published: Boolean, status: TournamentStatus
+        bannerKey: String, startOffsetHrs: Long, keepExistingSchedule: Boolean,
+        killPts: Long, booyahPts: Long, top3Pts: Long, published: Boolean, status: TournamentStatus
     ) -> Unit
 ) {
     var title by remember { mutableStateOf(existing?.title ?: "") }
@@ -413,6 +492,7 @@ private fun TournamentEditorDialog(
     var p3 by remember { mutableStateOf(existing?.prizeThird ?: "750 INR") }
     var maxSlots by remember { mutableStateOf((existing?.maxSlots ?: 48L).toString()) }
     var startHrs by remember { mutableStateOf("2") }
+    var keepExistingSchedule by remember { mutableStateOf(existing != null) }
     var killPts by remember { mutableStateOf((existing?.killPoints ?: 2L).toString()) }
     var booyahPts by remember { mutableStateOf((existing?.booyahBonus ?: 12L).toString()) }
     var top3Pts by remember { mutableStateOf((existing?.topThreeBonus ?: 6L).toString()) }
@@ -450,6 +530,12 @@ private fun TournamentEditorDialog(
                 OutlinedTextField(value = p1, onValueChange = { p1 = it }, label = { Text("1st Prize") }, singleLine = true)
                 OutlinedTextField(value = p2, onValueChange = { p2 = it }, label = { Text("2nd Prize") }, singleLine = true)
                 OutlinedTextField(value = p3, onValueChange = { p3 = it }, label = { Text("3rd Prize") }, singleLine = true)
+                if (existing != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                        Text("Keep Current Schedule", color = TextPrimary)
+                        Switch(checked = keepExistingSchedule, onCheckedChange = { keepExistingSchedule = it })
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = maxSlots,
@@ -458,13 +544,15 @@ private fun TournamentEditorDialog(
                         modifier = Modifier.weight(1f),
                         singleLine = true
                     )
-                    OutlinedTextField(
-                        value = startHrs,
-                        onValueChange = { startHrs = it.filter { ch -> ch.isDigit() } },
-                        label = { Text("Starts in (hrs)") },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true
-                    )
+                    if (!keepExistingSchedule) {
+                        OutlinedTextField(
+                            value = startHrs,
+                            onValueChange = { startHrs = it.filter { ch -> ch.isDigit() } },
+                            label = { Text("Starts in (hrs)") },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true
+                        )
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedTextField(value = killPts, onValueChange = { killPts = it.filter { c -> c.isDigit() } }, label = { Text("Kill Pt") }, modifier = Modifier.weight(1f), singleLine = true)
@@ -493,6 +581,7 @@ private fun TournamentEditorDialog(
                         (maxSlots.toLongOrNull() ?: 48L).coerceIn(2L, 100L),
                         rules, bannerKey,
                         (startHrs.toLongOrNull() ?: 2L).coerceAtLeast(1L),
+                        keepExistingSchedule,
                         killPts.toLongOrNull() ?: 2L,
                         booyahPts.toLongOrNull() ?: 12L,
                         top3Pts.toLongOrNull() ?: 6L,
@@ -647,10 +736,22 @@ private fun OwnerMatchesTab(
                         Text("Room Release: ${formatTimestampMillis(m.roomReleaseTimeMillis)} • Configured: ${m.roomConfigured}", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                         if (canManage) {
                             Spacer(Modifier.height(8.dp))
-                            OutlinedButton(onClick = { editingMatch = m; showMatchDialog = true }) {
-                                Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Edit Schedule & Room Credentials")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedButton(onClick = { editingMatch = m; showMatchDialog = true }) {
+                                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Edit Schedule & Room Credentials")
+                                }
+                                IconButton(
+                                    onClick = { adminVm.deleteMatch(m.id, m.roundName) },
+                                    modifier = Modifier.testTag("delete_match_${m.id}")
+                                ) {
+                                    Icon(Icons.Default.Delete, contentDescription = "Delete Match", tint = DangerRed)
+                                }
                             }
                         }
                     }

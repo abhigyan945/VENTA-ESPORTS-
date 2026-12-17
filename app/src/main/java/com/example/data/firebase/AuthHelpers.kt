@@ -1,6 +1,5 @@
 package com.example.data.firebase
 
-import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -10,17 +9,27 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.GetCredentialInterruptedException
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
+import androidx.credentials.exceptions.GetCredentialUnsupportedException
+import androidx.credentials.exceptions.NoCredentialException
+import com.example.R
+import com.example.data.model.AdminPermission
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -31,17 +40,59 @@ import kotlinx.coroutines.withContext
 
 const val BOOTSTRAP_OWNER_EMAIL = "santosh74644uty@gmail.com"
 
+enum class AppUserRole {
+    OWNER,
+    ADMIN,
+    PLAYER
+}
+
+fun isBootstrapOwnerEmail(email: String?, emailVerified: Boolean): Boolean {
+    return emailVerified && email.equals(BOOTSTRAP_OWNER_EMAIL, ignoreCase = true)
+}
+
+fun isBootstrapOwnerUser(user: FirebaseUser?): Boolean {
+    if (user == null) return false
+    return isBootstrapOwnerEmail(user.email, user.isEmailVerified)
+}
+
+fun resolveUserRole(isOwner: Boolean, adminPerm: AdminPermission?): AppUserRole = when {
+    isOwner -> AppUserRole.OWNER
+    adminPerm != null -> AppUserRole.ADMIN
+    else -> AppUserRole.PLAYER
+}
+
 tailrec fun Context?.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
 }
 
-@SuppressLint("DiscouragedApi")
 private fun resolveDefaultWebClientId(context: Context): String? {
-    val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
-    if (resId == 0) return null
-    return context.getString(resId).takeIf { it.isNotBlank() }
+    return try {
+        context.getString(R.string.default_web_client_id).takeIf { it.isNotBlank() }
+    } catch (_: Exception) {
+        null
+    }
+}
+
+fun classifyAuthError(error: Throwable): String = when (error) {
+    is GetCredentialCancellationException ->
+        "Google Sign-In was cancelled or blocked by Google Play Services. Confirm a Google account is active on this device and try again."
+    is NoCredentialException ->
+        "No Google account found on this device. Add a Google account in Android Settings and try again."
+    is GetCredentialProviderConfigurationException,
+    is GetCredentialUnsupportedException ->
+        "Google Sign-In provider is unavailable or misconfigured on this device. Update Google Play Services and verify app configuration."
+    is GetCredentialInterruptedException ->
+        "Google Sign-In was interrupted. Please tap Sign in with Google again."
+    is GetCredentialException ->
+        error.errorMessage?.toString()?.takeIf { it.isNotBlank() }
+            ?: error.localizedMessage
+            ?: "Unable to retrieve Google credentials (${error.type})."
+    is FirebaseAuthException ->
+        "Firebase authentication failed (${error.errorCode}): ${error.localizedMessage ?: "Check Firebase Auth configuration."}"
+    else ->
+        error.localizedMessage?.takeIf { it.isNotBlank() } ?: "Google Sign-In failed. Please try again."
 }
 
 fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
@@ -58,18 +109,22 @@ fun attemptAutoSignIn(
     onAuthSuccess: () -> Unit,
     onUnauthenticated: () -> Unit,
     scope: CoroutineScope
-) {
+): Job? {
+    if (FirebaseApp.getApps(context).isEmpty()) {
+        onUnauthenticated()
+        return null
+    }
     if (Firebase.auth.currentUser != null) {
         onAuthSuccess()
-        return
+        return null
     }
     val activity = context.findActivity() ?: run {
         onUnauthenticated()
-        return
+        return null
     }
     val clientId = resolveDefaultWebClientId(context) ?: run {
         onUnauthenticated()
-        return
+        return null
     }
     val googleIdOption = GetGoogleIdOption.Builder()
         .setFilterByAuthorizedAccounts(true)
@@ -79,7 +134,7 @@ fun attemptAutoSignIn(
     val request = GetCredentialRequest.Builder()
         .addCredentialOption(googleIdOption)
         .build()
-    scope.launch {
+    return scope.launch {
         try {
             val cred = credentialManager.getCredential(activity, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
@@ -91,7 +146,8 @@ fun attemptAutoSignIn(
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.d("Auth", "Silent auto-sign-in skipped: ${e.javaClass.simpleName}: ${e.message}")
             onUnauthenticated()
         }
     }
@@ -103,21 +159,25 @@ fun onGoogleSignInClicked(
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
     scope: CoroutineScope,
-    onAuthCancelled: () -> Unit = {}
-) {
+    onAuthCancelled: (String) -> Unit = {}
+): Job? {
+    if (FirebaseApp.getApps(context).isEmpty()) {
+        onAuthError("Firebase is not initialized. Verify google-services.json is configured in this build.")
+        return null
+    }
     val activity = context.findActivity() ?: run {
-        onAuthError("Unable to launch Google Sign-In without an Activity context")
-        return
+        onAuthError("Unable to launch Google Sign-In without an Activity context.")
+        return null
     }
     val clientId = resolveDefaultWebClientId(context) ?: run {
-        onAuthError("Google Sign-In configuration missing: default_web_client_id not found")
-        return
+        onAuthError("Google Sign-In configuration missing: default_web_client_id was not generated from google-services.json.")
+        return null
     }
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
     val request = GetCredentialRequest.Builder()
         .addCredentialOption(signInOption)
         .build()
-    scope.launch {
+    return scope.launch {
         try {
             val cred = credentialManager.getCredential(activity, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
@@ -125,16 +185,16 @@ fun onGoogleSignInClicked(
                 Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
                 onAuthSuccess()
             } else {
-                onAuthError("Unexpected credential type returned")
+                onAuthError("Unexpected credential type returned by Google Identity.")
             }
         } catch (e: GetCredentialCancellationException) {
             Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
+            onAuthCancelled(classifyAuthError(e))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "Google Sign-In failed")
+            onAuthError(classifyAuthError(e))
         }
     }
 }

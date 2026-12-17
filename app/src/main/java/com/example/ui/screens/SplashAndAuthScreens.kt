@@ -103,7 +103,7 @@ fun VentaSplashScreen(onSplashFinished: () -> Unit) {
 
     LaunchedEffect(Unit) {
         visible = true
-        delay(1250L)
+        delay(700L)
         onSplashFinished()
     }
 
@@ -133,7 +133,7 @@ fun VentaSplashScreen(onSplashFinished: () -> Unit) {
 
         AnimatedVisibility(
             visible = visible,
-            enter = fadeIn(tween(550)),
+            enter = fadeIn(tween(450)),
             modifier = Modifier.align(Alignment.Center)
         ) {
             Column(
@@ -183,22 +183,64 @@ fun VentaSplashScreen(onSplashFinished: () -> Unit) {
 }
 
 @Composable
-fun AuthScreen(onAuthSuccess: () -> Unit) {
+fun AuthScreen(
+    onAuthSuccess: () -> Unit,
+    enableAutoSignIn: Boolean = true,
+    initialErrorMessage: String? = null
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var isLoading by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var isCheckingSession by remember { mutableStateOf(enableAutoSignIn) }
+    var errorMessage by remember(initialErrorMessage) { mutableStateOf(initialErrorMessage) }
+    var autoSignInJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
-    LaunchedEffect(Unit) {
-        attemptAutoSignIn(
+    if (enableAutoSignIn) {
+        LaunchedEffect(Unit) {
+            isCheckingSession = true
+            autoSignInJob = attemptAutoSignIn(
+                context = context,
+                credentialManager = credentialManager,
+                onAuthSuccess = {
+                    isCheckingSession = false
+                    onAuthSuccess()
+                },
+                onUnauthenticated = {
+                    isCheckingSession = false
+                },
+                scope = scope
+            )
+            if (autoSignInJob == null) {
+                isCheckingSession = false
+            }
+        }
+    }
+
+    fun launchInteractiveGoogleSignIn() {
+        autoSignInJob?.cancel()
+        autoSignInJob = null
+        isCheckingSession = false
+        errorMessage = null
+        isLoading = true
+        onGoogleSignInClicked(
             context = context,
             credentialManager = credentialManager,
-            onAuthSuccess = onAuthSuccess,
-            onUnauthenticated = {},
-            scope = scope
+            onAuthSuccess = {
+                isLoading = false
+                onAuthSuccess()
+            },
+            onAuthError = { msg ->
+                isLoading = false
+                errorMessage = msg
+            },
+            scope = scope,
+            onAuthCancelled = { cancelMsg ->
+                isLoading = false
+                errorMessage = cancelMsg
+            }
         )
     }
 
@@ -283,6 +325,26 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                     )
                 }
 
+                if (isCheckingSession && !isLoading) {
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.testTag("auth_session_checking")
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            color = VentaGold,
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Checking existing Google session...",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = VentaGold
+                        )
+                    }
+                }
+
                 Spacer(Modifier.height(18.dp))
 
                 when (selectedTab) {
@@ -294,7 +356,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "Sign in securely with your Google account to enter Free Fire tournaments, unlock room credentials, and track points.",
+                            text = "Sign in securely with your Google account to enter Free Fire tournaments, unlock room credentials, or manage the arena.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextSecondary
                         )
@@ -302,18 +364,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                         GoogleSignInActionButton(
                             label = "Sign in with Google",
                             isLoading = isLoading,
-                            onClick = {
-                                errorMessage = null
-                                isLoading = true
-                                onGoogleSignInClicked(
-                                    context = context,
-                                    credentialManager = credentialManager,
-                                    onAuthSuccess = { isLoading = false; onAuthSuccess() },
-                                    onAuthError = { msg -> isLoading = false; errorMessage = msg },
-                                    scope = scope,
-                                    onAuthCancelled = { isLoading = false }
-                                )
-                            }
+                            onClick = ::launchInteractiveGoogleSignIn
                         )
                     }
 
@@ -341,18 +392,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                         GoogleSignInActionButton(
                             label = "Continue with Google",
                             isLoading = isLoading,
-                            onClick = {
-                                errorMessage = null
-                                isLoading = true
-                                onGoogleSignInClicked(
-                                    context = context,
-                                    credentialManager = credentialManager,
-                                    onAuthSuccess = { isLoading = false; onAuthSuccess() },
-                                    onAuthError = { msg -> isLoading = false; errorMessage = msg },
-                                    scope = scope,
-                                    onAuthCancelled = { isLoading = false }
-                                )
-                            }
+                            onClick = ::launchInteractiveGoogleSignIn
                         )
                     }
 
@@ -375,11 +415,15 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                         Spacer(Modifier.height(16.dp))
                         OutlinedButton(
                             onClick = {
-                                val intent = Intent(
-                                    Intent.ACTION_VIEW,
-                                    Uri.parse("https://accounts.google.com/signin/recovery")
-                                )
-                                context.startActivity(intent)
+                                runCatching {
+                                    val intent = Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse("https://accounts.google.com/signin/recovery")
+                                    )
+                                    context.startActivity(intent)
+                                }.onFailure {
+                                    errorMessage = "Unable to open a web browser for Google Account recovery on this device."
+                                }
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -400,7 +444,10 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                     Surface(
                         color = DangerRed.copy(alpha = 0.14f),
                         shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, DangerRed.copy(alpha = 0.5f))
+                        border = BorderStroke(1.dp, DangerRed.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("auth_error_banner")
                     ) {
                         Text(
                             text = errorMessage!!,

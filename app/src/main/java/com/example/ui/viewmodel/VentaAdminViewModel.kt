@@ -202,6 +202,16 @@ class VentaAdminViewModel(
         }
     }
 
+    fun deleteMatch(matchId: String, roundName: String) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            adminRepo.deleteMatch(matchId, roundName)
+                .onSuccess { _adminMessage.value = "Deleted match $roundName" }
+                .onFailure { _adminMessage.value = it.message ?: "Delete match failed" }
+            _isBusy.value = false
+        }
+    }
+
     fun saveResult(
         tournament: Tournament,
         matchId: String,
