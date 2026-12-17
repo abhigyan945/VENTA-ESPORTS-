@@ -1,0 +1,6 @@
+{
+  "name": "VENTA ESPORTS",
+  "description": "Free Fire esports tournament platform featuring Solo, Duo, and Squad registrations, live schedules, secure room credentials, leaderboards, and an Owner management dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
