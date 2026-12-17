@@ -21,43 +21,72 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Configure Android SDK, licenses, and required packages
+      - name: Install Android SDK Command-line Tools & configure environment
+        shell: bash
         run: |
+          set -euo pipefail
           SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           if [ ! -d "$SDK_DIR" ]; then
             SDK_DIR="$HOME/Android/Sdk"
             mkdir -p "$SDK_DIR"
           fi
 
-          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
-
-          SDKMANAGER="$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)"
-          if [ -z "$SDKMANAGER" ]; then
-            mkdir -p "$SDK_DIR/cmdline-tools"
-            curl -sSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o /tmp/cmdline-tools.zip
-            unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tools-extract
-            mv /tmp/cmdline-tools-extract/cmdline-tools "$SDK_DIR/cmdline-tools/latest"
-            rm -rf /tmp/cmdline-tools.zip /tmp/cmdline-tools-extract
-            SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          if command -v sudo >/dev/null 2>&1; then
+            sudo chown -R "$(id -u):$(id -g)" "$SDK_DIR"
           fi
 
-          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          rm -rf "$SDK_DIR/cmdline-tools/latest"
+          mkdir -p "$SDK_DIR/cmdline-tools"
+          curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-16111833_latest.zip" -o /tmp/cmdline-tools.zip
+          rm -rf /tmp/cmdline-tools-extract
+          unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tools-extract
+          mv /tmp/cmdline-tools-extract/cmdline-tools "$SDK_DIR/cmdline-tools/latest"
+          rm -rf /tmp/cmdline-tools.zip /tmp/cmdline-tools-extract
+
+          chmod +x "$SDK_DIR/cmdline-tools/latest/bin/"*
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "$SDK_DIR/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           echo "$SDK_DIR/platform-tools" >> "$GITHUB_PATH"
 
-          chmod +x "$SDKMANAGER"
-          mkdir -p "$SDK_DIR/licenses"
-          (yes || true) | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses >/dev/null
-          (yes || true) | "$SDKMANAGER" --sdk_root="$SDK_DIR" --install \
+          "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" --version
+
+      - name: Accept and verify Android SDK licenses
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$ANDROID_HOME/licenses"
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+
+          (yes || true) | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses
+
+          echo "Verifying all Android SDK licenses are accepted..."
+          test -s "$ANDROID_HOME/licenses/android-sdk-license"
+          LICENSE_OUTPUT="$("$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses < /dev/null)"
+          echo "$LICENSE_OUTPUT"
+          echo "$LICENSE_OUTPUT" | grep -q "All SDK package licenses accepted."
+
+      - name: Install required Android SDK Platform and Build Tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install \
             "platform-tools" \
             "platforms;android-36.1" \
             "build-tools;36.0.0"
 
+          test -d "$ANDROID_HOME/platforms/android-36.1"
+          test -d "$ANDROID_HOME/build-tools/36.0.0"
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Restore debug keystore for signing
+      - name: Restore and verify debug keystore
+        shell: bash
         run: |
+          set -euo pipefail
           if [ -f debug.keystore.base64 ]; then
             base64 -d debug.keystore.base64 > debug.keystore
           elif [ ! -f debug.keystore ]; then
@@ -66,6 +95,7 @@ jobs:
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
           fi
+          keytool -list -keystore debug.keystore -alias androiddebugkey -storepass android >/dev/null
 
       - name: Make gradlew executable
         run: chmod +x gradlew
@@ -74,8 +104,10 @@ jobs:
         run: ./gradlew app:assembleDebug --no-daemon --stacktrace
 
       - name: Verify APK output
+        shell: bash
         run: |
-          test -f app/build/outputs/apk/debug/app-debug.apk
+          set -euo pipefail
+          test -s app/build/outputs/apk/debug/app-debug.apk
           ls -lh app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload Debug APK artifact
