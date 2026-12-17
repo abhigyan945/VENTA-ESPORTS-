@@ -10,6 +10,8 @@ jobs:
   build-apk:
     name: Build Installable Debug APK
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -129,3 +131,19 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish public APK on GitHub Releases
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          cp app/build/outputs/apk/debug/app-debug.apk VENTA-ESPORTS.apk
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest VENTA-ESPORTS.apk --clobber
+          else
+            gh release create latest VENTA-ESPORTS.apk \
+              --title "VENTA ESPORTS APK" \
+              --notes "Latest installable Android APK for VENTA ESPORTS."
+          fi
