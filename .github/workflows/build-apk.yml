@@ -176,6 +176,48 @@ jobs:
             echo "::warning::app/google-services.json is not present. Building the app without Firebase client configuration; Firebase-backed sign-in and cloud features will not work until a valid file is added."
           fi
 
+      - name: Validate Firebase Android and Google OAuth configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          config_path = Path("app/google-services.json")
+          if not config_path.is_file():
+              raise SystemExit("::error::Missing app/google-services.json; Firebase sign-in cannot be configured.")
+
+          data = json.loads(config_path.read_text(encoding="utf-8"))
+          project = data.get("project_info", {})
+          if project.get("project_id") != "gen-lang-client-0889000547":
+              raise SystemExit("::error::Firebase project_id does not match the VENTA ESPORTS project.")
+
+          package_name = "com.aistudio.ventaesports.kxmzpq"
+          clients = data.get("client", [])
+          android = [
+              client for client in clients
+              if client.get("client_info", {}).get("android_client_info", {}).get("package_name") == package_name
+          ]
+          if not android:
+              raise SystemExit(f"::error::No Firebase Android client registered for {package_name}.")
+
+          oauth = android[0].get("oauth_client", [])
+          web_client = next((item.get("client_id") for item in oauth if item.get("client_type") == 3), None)
+          android_oauth = [
+              item for item in oauth
+              if item.get("client_type") == 1
+              and item.get("android_info", {}).get("package_name") == package_name
+          ]
+          if not web_client or not web_client.endswith(".apps.googleusercontent.com"):
+              raise SystemExit("::error::Missing valid type-3 Web OAuth client for Google Sign-In.")
+          if not android_oauth:
+              raise SystemExit("::error::Missing type-1 Android OAuth client for this package.")
+          print(f"Firebase project validated: {project['project_id']}")
+          print(f"Android application validated: {package_name}")
+          print("Google OAuth Web and Android clients are present.")
+          PY
+
       - name: Make gradlew executable
         run: chmod +x gradlew
 
