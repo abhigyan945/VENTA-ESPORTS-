@@ -1,0 +1,113 @@
+{
+  "project_info": {
+    "project_number": "295655268367",
+    "project_id": "gen-lang-client-0889000547",
+    "storage_bucket": "gen-lang-client-0889000547.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:295655268367:android:26152aac09156b073a437a",
+        "android_client_info": {
+          "package_name": "Com.venta.esports"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "295655268367-b2qnr28ik5mr5igqapcgj0qffo04o5aq.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAnt0S2U8iWWRfo7FiknF4tH5RqmG629GI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "295655268367-b2qnr28ik5mr5igqapcgj0qffo04o5aq.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:295655268367:android:ebe27c1b4e7429843a437a",
+        "android_client_info": {
+          "package_name": "com.aistudio.ventaesports.kxmzpq"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "295655268367-pgujd0pi1h19p72g74r96q06n8t842r8.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.ventaesports.kxmzpq",
+            "certificate_hash": "856e4bc03620ed3621b0920109054f295a5ceb84"
+          }
+        },
+        {
+          "client_id": "295655268367-b2qnr28ik5mr5igqapcgj0qffo04o5aq.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAnt0S2U8iWWRfo7FiknF4tH5RqmG629GI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "295655268367-b2qnr28ik5mr5igqapcgj0qffo04o5aq.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:295655268367:android:3b65fa1626367c823a437a",
+        "android_client_info": {
+          "package_name": "com.aistudio.ventaesports.rtxqvm"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "295655268367-oob799dids5ej0s17dinhm6h4akp83g3.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.ventaesports.rtxqvm",
+            "certificate_hash": "d8b61373220f3168e986e5a021d47a99e5dcbd3c"
+          }
+        },
+        {
+          "client_id": "295655268367-b2qnr28ik5mr5igqapcgj0qffo04o5aq.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAnt0S2U8iWWRfo7FiknF4tH5RqmG629GI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "295655268367-b2qnr28ik5mr5igqapcgj0qffo04o5aq.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
