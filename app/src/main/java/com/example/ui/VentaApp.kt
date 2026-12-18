@@ -6,8 +6,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
@@ -309,14 +310,11 @@ private fun AuthenticatedVentaShell(
 
         Scaffold(
             containerColor = ObsidianBg,
-            contentWindowInsets = WindowInsets.safeDrawing,
+            contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
                 if (showBottomNav) {
-                    NavigationBar(
-                        containerColor = SlateSurface,
-                        modifier = Modifier.navigationBarsPadding()
-                    ) {
+                    NavigationBar(containerColor = SlateSurface) {
                         MainTab.entries.forEach { tab ->
                             val selected = activeTab == tab
                             NavigationBarItem(
@@ -499,7 +497,9 @@ private fun AuthenticatedVentaShell(
                                     onOpenMatch = { m -> subScreen = SubScreen.MatchDetails(m.id) },
                                     onOpenNotifications = { subScreen = SubScreen.Notifications },
                                     onOpenProfileEdit = { activeTab = MainTab.PROFILE },
-                                    onOpenOwnerDashboard = { subScreen = SubScreen.OwnerConsole }
+                                    onOpenOwnerDashboard = { subScreen = SubScreen.OwnerConsole },
+                                    resultsState = resultsState,
+                                    onOpenLeaderboard = { activeTab = MainTab.RANKINGS }
                                 )
 
                                 MainTab.ARENA -> TournamentListingScreen(

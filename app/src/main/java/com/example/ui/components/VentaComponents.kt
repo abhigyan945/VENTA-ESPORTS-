@@ -195,7 +195,7 @@ fun VentaPrimaryButton(
         onClick = onClick,
         enabled = active,
         modifier = modifier
-            .height(50.dp)
+            .height(54.dp)
             .testTag(testTag),
         shape = MaterialTheme.shapes.small,
         colors = ButtonDefaults.buttonColors(
@@ -339,7 +339,7 @@ fun TournamentCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(136.dp)
+                    .height(172.dp)
             ) {
                 Image(
                     painter = painterResource(id = bannerDrawableRes(tournament.bannerKey)),
@@ -414,7 +414,7 @@ fun TournamentCard(
                 }
             }
 
-            Column(modifier = Modifier.padding(14.dp)) {
+            Column(modifier = Modifier.padding(16.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -534,7 +534,7 @@ fun StatPill(
                         cap = StrokeCap.Round
                     )
                 }
-                .padding(horizontal = 10.dp, vertical = 11.dp),
+                .padding(horizontal = 10.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
@@ -629,11 +629,13 @@ fun EsportsLoadingState(message: String = "Syncing arena feed...") {
                     trackColor = ElevatedSurface,
                     strokeWidth = 3.dp
                 )
-                Icon(
-                    imageVector = Icons.Default.SportsEsports,
-                    contentDescription = null,
-                    tint = VentaGold,
-                    modifier = Modifier.size(20.dp)
+                Image(
+                    painter = painterResource(id = R.drawable.ic_venta_logo),
+                    contentDescription = "VENTA ESPORTS loading",
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape),
+                    contentScale = ContentScale.Crop
                 )
             }
             Spacer(Modifier.height(14.dp))

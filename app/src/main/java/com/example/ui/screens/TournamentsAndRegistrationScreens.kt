@@ -13,10 +13,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -140,8 +142,9 @@ fun TournamentListingScreen(
         )
         Spacer(Modifier.height(10.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf<TournamentMode?>(null, TournamentMode.SOLO, TournamentMode.DUO, TournamentMode.SQUAD).forEach { mode ->
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val modes = listOf<TournamentMode?>(null, TournamentMode.SOLO, TournamentMode.DUO, TournamentMode.SQUAD)
+            items(modes) { mode ->
                 FilterChip(
                     selected = selectedMode == mode,
                     onClick = { selectedMode = mode },
@@ -230,7 +233,7 @@ fun TournamentDetailsScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(190.dp)
+                    .height(228.dp)
             ) {
                 Image(
                     painter = painterResource(id = bannerDrawableRes(tournament.bannerKey)),
@@ -332,6 +335,7 @@ fun TournamentDetailsScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .navigationBarsPadding()
                     .padding(16.dp)
             ) {
                 if (myRegistration != null && myRegistration.statusEnum != RegistrationStatus.CANCELLED) {

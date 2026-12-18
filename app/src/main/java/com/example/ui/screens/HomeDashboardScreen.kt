@@ -59,11 +59,13 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.Announcement
 import com.example.data.model.AppNotification
+import com.example.data.model.MatchResult
 import com.example.data.model.MatchSchedule
 import com.example.data.model.Registration
 import com.example.data.model.RegistrationStatus
 import com.example.data.model.Tournament
 import com.example.data.model.TournamentMode
+import com.example.data.model.TournamentStatus
 import com.example.data.model.UserProfile
 import com.example.ui.components.EsportsEmptyState
 import com.example.ui.components.EsportsErrorState
@@ -102,9 +104,12 @@ fun HomeDashboardScreen(
     onOpenMatch: (MatchSchedule) -> Unit,
     onOpenNotifications: () -> Unit,
     onOpenProfileEdit: () -> Unit,
-    onOpenOwnerDashboard: () -> Unit
+    onOpenOwnerDashboard: () -> Unit,
+    resultsState: UiState<List<MatchResult>> = UiState.Success(emptyList()),
+    onOpenLeaderboard: () -> Unit = {}
 ) {
     var selectedModeFilter by remember { mutableStateOf<TournamentMode?>(null) }
+    var selectedStatusFilter by remember { mutableStateOf<String?>(null) }
 
     val profile = (profileState as? UiState.Success)?.data
     val tournaments = (tournamentsState as? UiState.Success)?.data.orEmpty()
@@ -112,6 +117,7 @@ fun HomeDashboardScreen(
     val announcements = (announcementsState as? UiState.Success)?.data.orEmpty()
     val matches = (matchesState as? UiState.Success)?.data.orEmpty()
     val notifications = (notificationsState as? UiState.Success)?.data.orEmpty()
+    val latestResults = (resultsState as? UiState.Success)?.data.orEmpty()
 
     val registeredTourIds = remember(registrations) {
         registrations.filter { it.statusEnum != RegistrationStatus.CANCELLED }
@@ -120,9 +126,11 @@ fun HomeDashboardScreen(
     val unreadCount = remember(notifications, readIds) {
         notifications.count { it.id !in readIds }
     }
-    val filteredTournaments = remember(tournaments, selectedModeFilter) {
-        if (selectedModeFilter == null) tournaments
-        else tournaments.filter { it.modeEnum == selectedModeFilter }
+    val filteredTournaments = remember(tournaments, selectedModeFilter, selectedStatusFilter) {
+        tournaments.filter { tour ->
+            (selectedModeFilter == null || tour.modeEnum == selectedModeFilter) &&
+                (selectedStatusFilter == null || tour.status.equals(selectedStatusFilter, ignoreCase = true))
+        }
     }
 
     LazyColumn(
@@ -253,6 +261,32 @@ fun HomeDashboardScreen(
             }
         }
 
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val quickLinks = listOf(
+                    "Browse Cups" to onOpenAllTournaments,
+                    "My Registrations (${registeredTourIds.size})" to onOpenMyTournaments,
+                    "Rankings" to onOpenLeaderboard,
+                    "FF Profile" to onOpenProfileEdit
+                )
+                items(quickLinks) { (label, action) ->
+                    Surface(
+                        onClick = action,
+                        color = ElevatedSurface,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, CardBorder)
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = TextPrimary,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        )
+                    }
+                }
+            }
+        }
+
         val featured = tournaments.firstOrNull()
         if (featured != null) {
             item {
@@ -265,7 +299,7 @@ fun HomeDashboardScreen(
                     border = BorderStroke(1.dp, VentaOrange.copy(alpha = 0.6f)),
                     color = SlateSurface
                 ) {
-                    Box(modifier = Modifier.height(190.dp)) {
+                    Box(modifier = Modifier.height(224.dp)) {
                         Image(
                             painter = painterResource(id = bannerDrawableRes(featured.bannerKey)),
                             contentDescription = featured.title,
@@ -287,7 +321,7 @@ fun HomeDashboardScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(16.dp),
+                                .padding(18.dp),
                             verticalArrangement = Arrangement.SpaceBetween
                         ) {
                             Row(
@@ -302,7 +336,7 @@ fun HomeDashboardScreen(
                                         text = "FEATURED FREE FIRE CUP",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = ObsidianBg,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                                     )
                                 }
                                 ModeBadge(featured.modeEnum)
@@ -315,27 +349,36 @@ fun HomeDashboardScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Spacer(Modifier.height(4.dp))
+                                Spacer(Modifier.height(6.dp))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Default.EmojiEvents, contentDescription = null, tint = VentaGold, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(4.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                        Icon(Icons.Default.EmojiEvents, contentDescription = null, tint = VentaGold, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
                                         Text(
                                             text = "${featured.prizePoolText} • ${featured.filledSlots}/${featured.maxSlots} slots",
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = VentaGold,
-                                            fontWeight = FontWeight.SemiBold
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    Text(
-                                        text = "JOIN →",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = VentaOrange
-                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Surface(
+                                        color = VentaOrange,
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Text(
+                                            text = "JOIN →",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = ObsidianBg,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -435,15 +478,31 @@ fun HomeDashboardScreen(
                 actionLabel = "View All",
                 onAction = onOpenAllTournaments
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val modes = listOf<TournamentMode?>(null, TournamentMode.SOLO, TournamentMode.DUO, TournamentMode.SQUAD)
-                modes.forEach { mode ->
+                items(modes) { mode ->
                     FilterChip(
                         selected = selectedModeFilter == mode,
                         onClick = { selectedModeFilter = mode },
                         label = { Text(mode?.label ?: "ALL") },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = VentaOrange,
+                            selectedLabelColor = ObsidianBg,
+                            containerColor = SlateSurface,
+                            labelColor = TextSecondary
+                        )
+                    )
+                }
+            }
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val statuses = listOf(null to "ALL STATUS", "OPEN" to "OPEN", "LIVE" to "LIVE", "UPCOMING" to "UPCOMING", "COMPLETED" to "COMPLETED")
+                items(statuses) { (statusVal, label) ->
+                    FilterChip(
+                        selected = selectedStatusFilter == statusVal,
+                        onClick = { selectedStatusFilter = statusVal },
+                        label = { Text(label) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = VentaGold,
                             selectedLabelColor = ObsidianBg,
                             containerColor = SlateSurface,
                             labelColor = TextSecondary
@@ -460,11 +519,11 @@ fun HomeDashboardScreen(
                 if (filteredTournaments.isEmpty()) {
                     item {
                         EsportsEmptyState(
-                            title = "No Live Tournaments Yet",
+                            title = "No Matching Tournaments",
                             subtitle = if (hasStaffAccess) {
-                                "Open the Owner Console to publish your first Free Fire Solo, Duo, or Squad tournament."
+                                "Open the Owner Console to publish your first Free Fire Solo, Duo, or Squad tournament, or clear active filters."
                             } else {
-                                "Check back soon — new Free Fire tournaments are published regularly."
+                                "Try clearing filters or check back soon for new Free Fire tournaments."
                             },
                             icon = Icons.Default.SportsEsports
                         )
@@ -476,6 +535,37 @@ fun HomeDashboardScreen(
                             alreadyRegistered = tournament.id in registeredTourIds,
                             onClick = { onOpenTournament(tournament) }
                         )
+                    }
+                }
+            }
+        }
+
+        if (latestResults.isNotEmpty()) {
+            item {
+                TacticalSectionHeader(
+                    title = "LATEST MATCH RESULTS",
+                    accent = VentaGold,
+                    actionLabel = "Full Table",
+                    onAction = onOpenLeaderboard
+                )
+                Spacer(Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(latestResults.take(5), key = { it.id }) { res ->
+                        VentaSurfaceCard(
+                            modifier = Modifier.width(248.dp),
+                            borderColor = if (res.booyah) VentaGold.copy(alpha = 0.65f) else CardBorder,
+                            onClick = onOpenLeaderboard
+                        ) {
+                            Text(res.tournamentTitle, style = MaterialTheme.typography.labelSmall, color = VentaGold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.height(4.dp))
+                            Text(res.participantName, style = MaterialTheme.typography.titleMedium, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "${res.totalPoints} pts • ${res.kills} kills • #${res.placement}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (res.booyah) VentaOrange else TextSecondary
+                            )
+                        }
                     }
                 }
             }

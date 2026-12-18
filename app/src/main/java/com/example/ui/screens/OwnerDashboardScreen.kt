@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -56,12 +58,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.data.firebase.signOutUser
 import com.example.data.model.AdminPermission
 import com.example.data.model.MatchSchedule
@@ -167,17 +173,28 @@ fun OwnerDashboardScreen(
     ) {
         TopAppBar(
             title = {
-                Column {
-                    Text(
-                        if (adminVm.isOwner) "OWNER COMMAND CENTER" else "ADMIN STAFF DASHBOARD",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = VentaGold
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_venta_logo),
+                        contentDescription = "VENTA ESPORTS logo",
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(8.dp)),
+                        contentScale = ContentScale.Crop
                     )
-                    Text(
-                        if (adminVm.isOwner) "Full Owner Operations" else "Authorized Staff Operations",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextSecondary
-                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            if (adminVm.isOwner) "OWNER COMMAND CENTER" else "ADMIN STAFF DASHBOARD",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = VentaGold
+                        )
+                        Text(
+                            if (adminVm.isOwner) "Full Owner Operations" else "Authorized Staff Operations",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextSecondary
+                        )
+                    }
                 }
             },
             navigationIcon = {

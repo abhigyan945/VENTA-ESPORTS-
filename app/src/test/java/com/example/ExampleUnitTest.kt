@@ -7,6 +7,7 @@ import com.example.data.firebase.AppUserRole
 import com.example.data.firebase.BOOTSTRAP_OWNER_EMAIL
 import com.example.data.firebase.classifyAuthError
 import com.example.data.firebase.isBootstrapOwnerEmail
+import com.example.data.firebase.isDeviceAccountMissingError
 import com.example.data.firebase.resolveUserRole
 import com.example.data.model.AdminPermission
 import com.example.data.repository.calculateMatchScore
@@ -114,5 +115,8 @@ class ExampleUnitTest {
         assertTrue(classifyAuthError(NoCredentialException("none")).contains("No Google account"))
         assertTrue(classifyAuthError(GetCredentialInterruptedException("interrupted")).contains("interrupted"))
         assertEquals("Custom backend failure", classifyAuthError(IllegalStateException("Custom backend failure")))
+        assertTrue(isDeviceAccountMissingError(NoCredentialException("none")))
+        assertTrue(isDeviceAccountMissingError(GetCredentialCancellationException("cancelled")))
+        assertFalse(isDeviceAccountMissingError(GetCredentialInterruptedException("interrupted")))
     }
 }

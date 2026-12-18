@@ -93,14 +93,16 @@ class ExampleRobolectricTest {
                 AuthScreen(
                     onAuthSuccess = {},
                     enableAutoSignIn = false,
-                    initialErrorMessage = "Test cancellation feedback"
+                    initialErrorMessage = "No Google account is signed into this mobile device.",
+                    initialOfferAddDeviceAccount = true
                 )
             }
         }
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("auth_error_banner").assertExists()
-        composeRule.onNodeWithText("Test cancellation feedback").assertExists()
+        composeRule.onNodeWithText("No Google account is signed into this mobile device.").assertExists()
+        composeRule.onNodeWithTag("add_device_google_account_btn").assertIsEnabled()
         composeRule.onNodeWithTag("google_sign_in_button").assertIsEnabled()
 
         composeRule.onNodeWithTag("auth_tab_signup").performClick()

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -34,6 +35,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.LockReset
+import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SportsEsports
@@ -78,6 +80,7 @@ import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.data.firebase.attemptAutoSignIn
 import com.example.data.firebase.onGoogleSignInClicked
+import com.example.data.firebase.openAddGoogleAccountSettings
 import com.example.ui.components.VentaSurfaceCard
 import com.example.ui.theme.CardBorder
 import com.example.ui.theme.DangerRed
@@ -205,7 +208,8 @@ fun VentaSplashScreen(onSplashFinished: () -> Unit) {
 fun AuthScreen(
     onAuthSuccess: () -> Unit,
     enableAutoSignIn: Boolean = true,
-    initialErrorMessage: String? = null
+    initialErrorMessage: String? = null,
+    initialOfferAddDeviceAccount: Boolean = false
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -215,6 +219,9 @@ fun AuthScreen(
     var isLoading by remember { mutableStateOf(false) }
     var isCheckingSession by remember { mutableStateOf(enableAutoSignIn) }
     var errorMessage by remember(initialErrorMessage) { mutableStateOf(initialErrorMessage) }
+    var offerAddDeviceAccount by remember(initialErrorMessage, initialOfferAddDeviceAccount) {
+        mutableStateOf(initialOfferAddDeviceAccount)
+    }
     var autoSignInJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
     if (enableAutoSignIn) {
@@ -243,6 +250,7 @@ fun AuthScreen(
         autoSignInJob = null
         isCheckingSession = false
         errorMessage = null
+        offerAddDeviceAccount = false
         isLoading = true
         onGoogleSignInClicked(
             context = context,
@@ -251,14 +259,16 @@ fun AuthScreen(
                 isLoading = false
                 onAuthSuccess()
             },
-            onAuthError = { msg ->
+            onAuthError = { msg, offerAccountAdd ->
                 isLoading = false
                 errorMessage = msg
+                offerAddDeviceAccount = offerAccountAdd
             },
             scope = scope,
-            onAuthCancelled = { cancelMsg ->
+            onAuthCancelled = { cancelMsg, offerAccountAdd ->
                 isLoading = false
                 errorMessage = cancelMsg
+                offerAddDeviceAccount = offerAccountAdd
             }
         )
     }
@@ -281,19 +291,20 @@ fun AuthScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
+                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 20.dp),
+                .padding(horizontal = 16.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(110.dp)
+                    .size(124.dp)
                     .background(
                         Brush.radialGradient(
                             colors = listOf(
-                                VentaOrange.copy(alpha = 0.32f),
+                                VentaOrange.copy(alpha = 0.36f),
                                 Color.Transparent
                             )
                         ),
@@ -304,18 +315,18 @@ fun AuthScreen(
                     painter = painterResource(id = R.drawable.ic_venta_logo),
                     contentDescription = "VENTA ESPORTS emblem",
                     modifier = Modifier
-                        .size(88.dp)
-                        .clip(RoundedCornerShape(22.dp)),
+                        .size(100.dp)
+                        .clip(RoundedCornerShape(24.dp)),
                     contentScale = ContentScale.Crop
                 )
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(14.dp))
             Text(
                 text = "VENTA ESPORTS",
                 style = MaterialTheme.typography.headlineLarge,
                 color = TextPrimary
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(6.dp))
             Surface(
                 color = VentaOrange.copy(alpha = 0.14f),
                 shape = RoundedCornerShape(99.dp),
@@ -326,7 +337,7 @@ fun AuthScreen(
                     style = MaterialTheme.typography.labelSmall,
                     color = VentaGold,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                 )
             }
             Spacer(Modifier.height(22.dp))
@@ -334,7 +345,7 @@ fun AuthScreen(
             VentaSurfaceCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 520.dp),
+                    .widthIn(max = 580.dp),
                 borderColor = VentaOrange.copy(alpha = 0.35f)
             ) {
                 TabRow(
@@ -492,12 +503,33 @@ fun AuthScreen(
                             .fillMaxWidth()
                             .testTag("auth_error_banner")
                     ) {
-                        Text(
-                            text = errorMessage!!,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = DangerRed,
-                            modifier = Modifier.padding(12.dp)
-                        )
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Text(
+                                text = errorMessage!!,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = DangerRed
+                            )
+                            if (offerAddDeviceAccount) {
+                                Spacer(Modifier.height(10.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        if (!openAddGoogleAccountSettings(context)) {
+                                            errorMessage = "Open Android Settings -> Accounts -> Add Account -> Google to sign in to your Google account."
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("add_device_google_account_btn"),
+                                    border = BorderStroke(1.dp, VentaGold),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = VentaGold)
+                                ) {
+                                    Icon(Icons.Default.ManageAccounts, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Add Google Account on Device", style = MaterialTheme.typography.labelLarge)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -547,7 +579,7 @@ private fun GoogleSignInActionButton(
         enabled = !isLoading,
         modifier = Modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .height(56.dp)
             .testTag("google_sign_in_button"),
         shape = MaterialTheme.shapes.small,
         colors = ButtonDefaults.buttonColors(
