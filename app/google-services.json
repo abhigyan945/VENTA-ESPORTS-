@@ -51,6 +51,14 @@
           }
         },
         {
+          "client_id": "295655268367-mp4nqasj35dt7a7k66spgc05bhs6s01m.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.ventaesports.kxmzpq",
+            "certificate_hash": "1a8a37573854062fef0bddd9516db4870512832f"
+          }
+        },
+        {
           "client_id": "295655268367-b2qnr28ik5mr5igqapcgj0qffo04o5aq.apps.googleusercontent.com",
           "client_type": 3
         }
