@@ -81,12 +81,25 @@ class ExampleRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val appName = context.getString(R.string.app_name)
         val dbId = context.getString(R.string.firestore_database_id)
-        val webClientId = context.getString(R.string.default_web_client_id)
+        // google-services.json is optional in CI, so this generated resource may not exist.
+        val webClientResourceId = context.resources.getIdentifier(
+            "default_web_client_id", "string", context.packageName
+        )
+        val webClientId = if (webClientResourceId == 0) {
+            null
+        } else {
+            context.getString(webClientResourceId)
+        }
 
         assertEquals("VENTA ESPORTS", appName)
         assertEquals("com.aistudio.ventaesports.kxmzpq", BuildConfig.APPLICATION_ID)
         assertTrue("Expected firestore_database_id", dbId.isNotBlank())
-        assertTrue("Expected default_web_client_id from google-services.json", webClientId.endsWith(".apps.googleusercontent.com"))
+        if (webClientId != null) {
+            assertTrue(
+                "If configured, default_web_client_id must be a Google OAuth web client ID",
+                webClientId.endsWith(".apps.googleusercontent.com")
+            )
+        }
     }
 
     @Test
