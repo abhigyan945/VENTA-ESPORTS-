@@ -218,7 +218,9 @@ fun AuthScreen(
     initialOfferAddDeviceAccount: Boolean = false
 ) {
     val scope = rememberCoroutineScope()
-    val auth = Firebase.auth
+    // Keep the screen renderable in previews/Robolectric when FirebaseApp is not installed.
+    // A real app session still uses the configured FirebaseAuth instance.
+    val auth = remember { runCatching { Firebase.auth }.getOrNull() }
     var isLogin by remember { mutableStateOf(false) }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -236,15 +238,20 @@ fun AuthScreen(
             errorMessage = "Password kam se kam 6 characters ka hona chahiye."
             return
         }
+        val firebaseAuth = auth
+        if (firebaseAuth == null) {
+            errorMessage = "Firebase abhi initialize nahi hua. Internet/configuration check karke app dobara kholein."
+            return
+        }
         isLoading = true
         errorMessage = null
         val accountEmail = "$normalized@users.ventaesports.com"
         scope.launch {
             try {
                 val result = if (isLogin) {
-                    auth.signInWithEmailAndPassword(accountEmail, password).await()
+                    firebaseAuth.signInWithEmailAndPassword(accountEmail, password).await()
                 } else {
-                    auth.createUserWithEmailAndPassword(accountEmail, password).await().also {
+                    firebaseAuth.createUserWithEmailAndPassword(accountEmail, password).await().also {
                         it.user?.updateProfile(
                             userProfileChangeRequest {
                                 displayName = cleanName
