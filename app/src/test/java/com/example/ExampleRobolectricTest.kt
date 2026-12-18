@@ -100,7 +100,7 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithTag("password_field").assertIsDisplayed()
         composeRule.onNodeWithTag("username_auth_submit").assertIsEnabled()
         composeRule.onNodeWithText("Google login ki zaroorat nahi. Apna username aur password use karein.").assertIsDisplayed()
-        composeRule.onNodeWithTag("username_auth_mode_toggle").performClick()
+        composeRule.onNodeWithTag("username_auth_mode_toggle").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Welcome Back").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("LOGIN & OPEN APP").performScrollTo().assertIsDisplayed()
