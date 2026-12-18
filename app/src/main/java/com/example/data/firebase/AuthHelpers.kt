@@ -103,11 +103,14 @@ fun resolveFirebaseAuthOrNull(context: Context): FirebaseAuth? {
 }
 
 private fun resolveDefaultWebClientId(context: Context): String? {
-    return try {
-        context.getString(R.string.default_web_client_id).takeIf { it.isNotBlank() }
-    } catch (_: Exception) {
-        null
-    }
+    // The generated resource is absent when google-services.json is not supplied.
+    // Resolve it dynamically so CI can compile without that optional configuration.
+    return runCatching {
+        val resourceId = context.resources.getIdentifier(
+            "default_web_client_id", "string", context.packageName
+        )
+        if (resourceId == 0) null else context.getString(resourceId).takeIf { it.isNotBlank() }
+    }.getOrNull()
 }
 
 @Suppress("DEPRECATION")
