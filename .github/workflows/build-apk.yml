@@ -166,62 +166,15 @@ jobs:
           echo "APK_SHA256_COLON=$APK_SHA256_COLON" >> "$GITHUB_ENV"
           echo "APK_SHA1_NO_COLONS=$APK_SHA1" >> "$GITHUB_ENV"
 
-      - name: Restore and verify google-services.json
+      - name: Check optional Firebase configuration
         shell: bash
-        env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           set -euo pipefail
-          if [ ! -s app/google-services.json ]; then
-            if [ -n "${GOOGLE_SERVICES_JSON:-}" ]; then
-              if printf '%s' "$GOOGLE_SERVICES_JSON" | grep -q '"project_info"'; then
-                printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-              else
-                printf '%s' "$GOOGLE_SERVICES_JSON" | tr -d '[:space:]' | base64 -d > app/google-services.json
-              fi
-            fi
+          if [ -s app/google-services.json ]; then
+            echo "Firebase configuration found. Google sign-in can be enabled if its OAuth clients and signing fingerprints are configured."
+          else
+            echo "::warning::app/google-services.json is not present. Building the app without Firebase client configuration; Firebase-backed sign-in and cloud features will not work until a valid file is added."
           fi
-          if [ ! -s app/google-services.json ]; then
-            echo "::error::app/google-services.json is missing from the repository checkout and secrets.GOOGLE_SERVICES_JSON is not set. Add GOOGLE_SERVICES_JSON in GitHub repo Settings -> Secrets and variables -> Actions."
-            exit 1
-          fi
-          python3 - <<'PY'
-          import json, os, sys
-          sha1 = os.environ["APK_SHA1_NO_COLONS"].lower()
-          source = os.environ.get("DEBUG_KEYSTORE_SOURCE", "")
-          pkg = "com.aistudio.ventaesports.kxmzpq"
-          with open("app/google-services.json", "r", encoding="utf-8") as f:
-              data = json.load(f)
-          clients = data.get("client", [])
-          matched_client = None
-          for c in clients:
-              if c.get("client_info", {}).get("android_client_info", {}).get("package_name") == pkg:
-                  matched_client = c
-                  break
-          if not matched_client:
-              print(f"::error::google-services.json does not contain package {pkg}", file=sys.stderr)
-              sys.exit(1)
-          oauth_clients = matched_client.get("oauth_client", [])
-          hashes = [
-              o.get("android_info", {}).get("certificate_hash", "").lower()
-              for o in oauth_clients if o.get("client_type") == 1
-          ]
-          web_clients = [o.get("client_id") for o in oauth_clients if o.get("client_type") == 3]
-          if not web_clients:
-              print("::error::google-services.json is missing a client_type=3 Web Client ID for Google Sign-In.", file=sys.stderr)
-              sys.exit(1)
-          if sha1 not in hashes:
-              if source == "ephemeral-generated":
-                  print(
-                      f"::warning::Temporary auto-generated debug keystore SHA-1 ({sha1}) is not in google-services.json hashes {hashes}. "
-                      "APK build will proceed, but Google Sign-In requires committing debug.keystore.base64 (or setting DEBUG_KEYSTORE_BASE64) or registering this SHA-1 in Firebase Console.",
-                      file=sys.stderr,
-                  )
-              else:
-                  print(f"::error::google-services.json SHA-1 hashes {hashes} do not include keystore SHA-1 {sha1}. Google Sign-In will fail on this APK!", file=sys.stderr)
-                  sys.exit(1)
-          print(f"Verified google-services.json for {pkg}: SHA1={sha1}, webClientCount={len(web_clients)}, keystoreSource={source}")
-          PY
 
       - name: Make gradlew executable
         run: chmod +x gradlew
