@@ -214,7 +214,9 @@ fun AuthScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context) {
+        CredentialManager.create(com.example.data.firebase.findActivityOrContext(context))
+    }
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var isLoading by remember { mutableStateOf(false) }
@@ -247,7 +249,7 @@ fun AuthScreen(
     }
 
     fun launchInteractiveGoogleSignIn() {
-        autoSignInJob?.cancel()
+        val pendingJob = autoSignInJob
         autoSignInJob = null
         isCheckingSession = false
         errorMessage = null
@@ -270,7 +272,8 @@ fun AuthScreen(
                 isLoading = false
                 errorMessage = cancelMsg
                 offerAddDeviceAccount = offerAccountAdd
-            }
+            },
+            pendingAutoSignInJob = pendingJob
         )
     }
 

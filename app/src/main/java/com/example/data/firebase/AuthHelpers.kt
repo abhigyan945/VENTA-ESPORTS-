@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.MutableContextWrapper
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
@@ -46,6 +47,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.security.MessageDigest
 
 const val BOOTSTRAP_OWNER_EMAIL = "santosh74644uty@gmail.com"
@@ -81,6 +83,8 @@ tailrec fun Context?.findActivity(): Activity? = when (this) {
     is ContextWrapper -> baseContext.findActivity()
     else -> null
 }
+
+fun findActivityOrContext(context: Context): Context = context.findActivity() ?: context
 
 private fun resolveDefaultWebClientId(context: Context): String? {
     return try {
@@ -158,7 +162,7 @@ private fun Throwable.hasOAuthConfigurationHint(): Boolean {
 }
 
 fun isDeviceAccountMissingError(error: Throwable): Boolean = when (error) {
-    is NoCredentialException -> true
+    is NoCredentialException -> !error.hasOAuthConfigurationHint()
     is GetCredentialCancellationException -> !error.hasOAuthConfigurationHint()
     else -> false
 }
@@ -202,7 +206,7 @@ fun classifyAuthError(
     }.orEmpty()
 
     if (error.hasOAuthConfigurationHint() || apiEx?.statusCode == 10) {
-        return "Google OAuth configuration mismatch (DEVELOPER_ERROR). Verify Firebase Console -> Project Settings has this package name and APK signing SHA-1/SHA-256 registered, and Google Sign-In is enabled.$fingerprintNote"
+        return "Google OAuth configuration mismatch (DEVELOPER_ERROR). Verify Firebase Console -> Project Settings has this package name and APK signing SHA-1/SHA-256 registered, Google Sign-In is enabled, and OAuth Consent Screen is published.$fingerprintNote"
     }
 
     return when {
@@ -224,13 +228,17 @@ fun classifyAuthError(
             val detail = error.errorMessage?.toString()?.takeIf { it.isNotBlank() }
                 ?: error.message?.takeIf { it.isNotBlank() && !it.equals("dismissed", true) && !it.equals("cancelled", true) }
             if (detail != null) {
-                "Google Sign-In was cancelled ($detail). If you selected an account and this failed automatically, verify your APK SHA-1/SHA-256 in Firebase Console.$fingerprintNote"
+                "Google Sign-In was cancelled ($detail). If you selected an account and it still failed, check Firebase SHA-1/SHA-256, OAuth Consent Screen (Testing/Published), or Google Account -> Sign in with Google prompts.$fingerprintNote"
             } else {
-                "Google Sign-In was cancelled or the selected Google account is not yet on this device. Add the Google account in Android Settings or verify SHA-1/SHA-256 in Firebase Console.$fingerprintNote"
+                "Google Sign-In was cancelled or rejected by Google Play Services. If you selected a Google account and did not cancel, verify Firebase SHA-1/SHA-256, Google Sign-In provider, and OAuth Consent Screen status.$fingerprintNote"
             }
         }
-        error is NoCredentialException ->
-            "No Google account is signed into this mobile device. Tap 'Add Google Account on Device' below, sign in to your Google account, and retry."
+        error is NoCredentialException -> {
+            val detail = error.errorMessage?.toString()?.takeIf { it.isNotBlank() }
+                ?: error.message?.takeIf { it.isNotBlank() && !it.equals("none", true) }
+            val detailSuffix = if (detail != null) " ($detail)" else ""
+            "No Google account credential could be retrieved from Google Play Services$detailSuffix. Confirm: (1) a Google account is signed into Android Settings, (2) Google Account -> Security -> Signing in with Google prompts are ON, and (3) Firebase SHA-1/SHA-256 and OAuth Consent Screen allow this account.$fingerprintNote"
+        }
         error is GetCredentialProviderConfigurationException ||
             error is GetCredentialUnsupportedException ->
             "Google Sign-In provider is unavailable or misconfigured on this device. Update Google Play Services and verify app configuration.$fingerprintNote"
@@ -286,9 +294,10 @@ fun attemptAutoSignIn(
     val request = GetCredentialRequest.Builder()
         .addCredentialOption(googleIdOption)
         .build()
+    val activityContext = MutableContextWrapper(activity)
     return scope.launch {
         try {
-            val cred = credentialManager.getCredential(activity, request).credential
+            val cred = credentialManager.getCredential(activityContext, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
                 if (token.isNotBlank()) {
@@ -315,7 +324,8 @@ fun onGoogleSignInClicked(
     onAuthSuccess: () -> Unit,
     onAuthError: (String, Boolean) -> Unit,
     scope: CoroutineScope,
-    onAuthCancelled: (String, Boolean) -> Unit = { _, _ -> }
+    onAuthCancelled: (String, Boolean) -> Unit = { _, _ -> },
+    pendingAutoSignInJob: Job? = null
 ): Job? {
     if (FirebaseApp.getApps(context).isEmpty()) {
         onAuthError("Firebase is not initialized. Verify google-services.json is configured in this build.", false)
@@ -340,24 +350,32 @@ fun onGoogleSignInClicked(
         "Starting Google Sign-In pkg=${context.packageName} webClientSuffix=${clientId.takeLast(24)} sha1=${fingerprints?.sha1 ?: "unknown"}"
     )
 
+    val activityContext = MutableContextWrapper(activity)
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
     val primaryRequest = GetCredentialRequest.Builder()
         .addCredentialOption(signInOption)
         .build()
 
     return scope.launch {
+        if (pendingAutoSignInJob != null && pendingAutoSignInJob.isActive) {
+            pendingAutoSignInJob.cancel()
+            withTimeoutOrNull(400L) { pendingAutoSignInJob.join() }
+        }
         try {
             val cred = try {
-                credentialManager.getCredential(activity, primaryRequest).credential
+                credentialManager.getCredential(activityContext, primaryRequest).credential
             } catch (primaryErr: Exception) {
-                if (primaryErr is CancellationException && primaryErr !is GetCredentialCancellationException) {
+                if (primaryErr is CancellationException) {
                     throw primaryErr
                 }
                 if (primaryErr is NoCredentialException ||
                     primaryErr is GetCredentialUnsupportedException ||
                     primaryErr is GetCredentialProviderConfigurationException
                 ) {
-                    Log.w("Auth", "Primary Google Sign-In fallback triggered: ${primaryErr.javaClass.simpleName}")
+                    Log.w(
+                        "Auth",
+                        "Primary Google Sign-In fallback triggered: ${primaryErr.javaClass.simpleName} msg=${primaryErr.errorMessage ?: primaryErr.message}"
+                    )
                     val fallbackOption = GetGoogleIdOption.Builder()
                         .setFilterByAuthorizedAccounts(false)
                         .setServerClientId(clientId)
@@ -366,7 +384,18 @@ fun onGoogleSignInClicked(
                     val fallbackRequest = GetCredentialRequest.Builder()
                         .addCredentialOption(fallbackOption)
                         .build()
-                    credentialManager.getCredential(activity, fallbackRequest).credential
+                    try {
+                        credentialManager.getCredential(activityContext, fallbackRequest).credential
+                    } catch (fallbackErr: Exception) {
+                        if (fallbackErr is CancellationException) {
+                            throw fallbackErr
+                        }
+                        if (fallbackErr.hasOAuthConfigurationHint() || !primaryErr.hasOAuthConfigurationHint()) {
+                            throw fallbackErr
+                        } else {
+                            throw primaryErr
+                        }
+                    }
                 } else {
                     throw primaryErr
                 }

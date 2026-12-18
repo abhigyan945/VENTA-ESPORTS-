@@ -130,5 +130,12 @@ class ExampleUnitTest {
         assertTrue(msg.contains("DEVELOPER_ERROR"))
         assertTrue(msg.contains("6B:79:AA"))
         assertFalse(isDeviceAccountMissingError(GetCredentialCancellationException("[28444] Developer console is not set up correctly")))
+
+        val noCredMsg = classifyAuthError(NoCredentialException("none"), fp)
+        assertTrue(noCredMsg.contains("No Google account"))
+        assertTrue(noCredMsg.contains("Signing in with Google prompts"))
+        assertTrue(noCredMsg.contains("APK SHA-1: 6B:79:AA"))
+        assertTrue(noCredMsg.contains("APK SHA-256: 71:34:BB"))
+        assertFalse(isDeviceAccountMissingError(NoCredentialException("[28444] Developer console is not set up correctly")))
     }
 }
