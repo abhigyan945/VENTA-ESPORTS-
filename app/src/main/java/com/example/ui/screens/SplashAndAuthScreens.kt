@@ -93,6 +93,8 @@ import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VentaGold
 import com.example.ui.theme.VentaOrange
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 @Composable
 fun VentaSplashScreen(onSplashFinished: () -> Unit) {
@@ -212,76 +214,67 @@ fun AuthScreen(
     initialErrorMessage: String? = null,
     initialOfferAddDeviceAccount: Boolean = false
 ) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) {
-        CredentialManager.create(com.example.data.firebase.findActivityOrContext(context))
-    }
-
-    var selectedTab by remember { mutableIntStateOf(0) }
+    val auth = com.google.firebase.Firebase.auth
+    var isLogin by remember { mutableStateOf(false) }
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
-    var isCheckingSession by remember { mutableStateOf(enableAutoSignIn) }
     var errorMessage by remember(initialErrorMessage) { mutableStateOf(initialErrorMessage) }
-    var offerAddDeviceAccount by remember(initialErrorMessage, initialOfferAddDeviceAccount) {
-        mutableStateOf(initialOfferAddDeviceAccount)
-    }
-    var autoSignInJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
-    if (enableAutoSignIn) {
-        LaunchedEffect(Unit) {
-            isCheckingSession = true
-            autoSignInJob = attemptAutoSignIn(
-                context = context,
-                credentialManager = credentialManager,
-                onAuthSuccess = {
-                    isCheckingSession = false
+    fun submit() {
+        val cleanName = username.trim()
+        val normalized = cleanName.lowercase()
+        if (!cleanName.matches(Regex("^[A-Za-z0-9_.-]{3,20}$"))) {
+            errorMessage = "Naam 3–20 characters ka ho: letters, numbers, dot, _ ya -."
+            return
+        }
+        if (password.length < 6) {
+            errorMessage = "Password kam se kam 6 characters ka hona chahiye."
+            return
+        }
+        isLoading = true
+        errorMessage = null
+        val accountEmail = "$normalized@users.ventaesports.com"
+        scope.launch {
+            try {
+                val result = if (isLogin) {
+                    auth.signInWithEmailAndPassword(accountEmail, password).await()
+                } else {
+                    auth.createUserWithEmailAndPassword(accountEmail, password).await().also {
+                        it.user?.updateProfile(
+                            com.google.firebase.auth.userProfileChangeRequest {
+                                displayName = cleanName
+                            }
+                        )?.await()
+                    }
+                }
+                if (result.user != null) {
                     onAuthSuccess()
-                },
-                onUnauthenticated = {
-                    isCheckingSession = false
-                },
-                scope = scope
-            )
-            if (autoSignInJob == null) {
-                isCheckingSession = false
+                } else {
+                    errorMessage = "Account start nahi ho paya. Dobara try karein."
+                }
+            } catch (e: Exception) {
+                errorMessage = when {
+                    e.message?.contains("EMAIL_EXISTS", true) == true ||
+                        e.message?.contains("already in use", true) == true ->
+                        "Ye username pehle se registered hai. Login select karein."
+                    e.message?.contains("INVALID_LOGIN_CREDENTIALS", true) == true ||
+                        e.message?.contains("wrong-password", true) == true ->
+                        "Username ya password galat hai."
+                    e.message?.contains("OPERATION_NOT_ALLOWED", true) == true ->
+                        "Firebase Console mein Email/Password sign-in enable karna zaroori hai."
+                    e.message?.contains("network", true) == true ->
+                        "Internet connection check karke dobara try karein."
+                    else -> e.localizedMessage ?: "Account create/login nahi ho saka. Dobara try karein."
+                }
+            } finally {
+                isLoading = false
             }
         }
     }
 
-    fun launchInteractiveGoogleSignIn() {
-        val pendingJob = autoSignInJob
-        autoSignInJob = null
-        isCheckingSession = false
-        errorMessage = null
-        offerAddDeviceAccount = false
-        isLoading = true
-        onGoogleSignInClicked(
-            context = context,
-            credentialManager = credentialManager,
-            onAuthSuccess = {
-                isLoading = false
-                onAuthSuccess()
-            },
-            onAuthError = { msg, offerAccountAdd ->
-                isLoading = false
-                errorMessage = msg
-                offerAddDeviceAccount = offerAccountAdd
-            },
-            scope = scope,
-            onAuthCancelled = { cancelMsg, offerAccountAdd ->
-                isLoading = false
-                errorMessage = cancelMsg
-                offerAddDeviceAccount = offerAccountAdd
-            },
-            pendingAutoSignInJob = pendingJob
-        )
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ObsidianBg)
-    ) {
+    Box(Modifier.fillMaxSize().background(ObsidianBg)) {
         Image(
             painter = painterResource(id = R.drawable.img_venta_splash),
             contentDescription = null,
@@ -289,262 +282,113 @@ fun AuthScreen(
             contentScale = ContentScale.Crop,
             alpha = 0.34f
         )
-        TacticalHudBackdrop(modifier = Modifier.fillMaxSize())
-
+        TacticalHudBackdrop(Modifier.fillMaxSize())
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(horizontal = 20.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            Spacer(Modifier.height(12.dp))
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(124.dp)
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                VentaOrange.copy(alpha = 0.36f),
-                                Color.Transparent
-                            )
-                        ),
-                        shape = CircleShape
-                    )
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.ic_venta_logo),
-                    contentDescription = "VENTA ESPORTS emblem",
-                    modifier = Modifier
-                        .size(100.dp)
-                        .clip(RoundedCornerShape(24.dp)),
-                    contentScale = ContentScale.Crop
-                )
-            }
-            Spacer(Modifier.height(14.dp))
-            Text(
-                text = "VENTA ESPORTS",
-                style = MaterialTheme.typography.headlineLarge,
-                color = TextPrimary
+            Image(
+                painter = painterResource(id = R.drawable.ic_venta_logo),
+                contentDescription = "VENTA ESPORTS logo",
+                modifier = Modifier.size(104.dp).clip(RoundedCornerShape(24.dp)),
+                contentScale = ContentScale.Crop
             )
+            Spacer(Modifier.height(14.dp))
+            Text("VENTA ESPORTS", style = MaterialTheme.typography.headlineLarge, color = TextPrimary)
             Spacer(Modifier.height(6.dp))
-            Surface(
-                color = VentaOrange.copy(alpha = 0.14f),
-                shape = RoundedCornerShape(99.dp),
-                border = BorderStroke(1.dp, VentaOrange.copy(alpha = 0.45f))
+            Text(
+                "FREE FIRE SOLO • DUO • SQUAD ARENA",
+                style = MaterialTheme.typography.labelSmall,
+                color = VentaGold
+            )
+            Spacer(Modifier.height(24.dp))
+            VentaSurfaceCard(
+                modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp),
+                borderColor = VentaOrange.copy(alpha = 0.4f)
             ) {
                 Text(
-                    text = "FREE FIRE SOLO • DUO • SQUAD ARENA",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = VentaGold,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    if (isLogin) "Welcome Back" else "Create Your Player Account",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = TextPrimary
                 )
-            }
-            Spacer(Modifier.height(22.dp))
-
-            VentaSurfaceCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 580.dp),
-                borderColor = VentaOrange.copy(alpha = 0.35f)
-            ) {
-                TabRow(
-                    selectedTabIndex = selectedTab,
-                    containerColor = Color.Transparent,
-                    contentColor = VentaOrange,
-                    indicator = { positions ->
-                        TabRowDefaults.SecondaryIndicator(
-                            modifier = Modifier.tabIndicatorOffset(positions[selectedTab]),
-                            color = VentaOrange
-                        )
-                    }
-                ) {
-                    Tab(
-                        selected = selectedTab == 0,
-                        onClick = { selectedTab = 0; errorMessage = null },
-                        text = { Text("Login", style = MaterialTheme.typography.labelLarge) },
-                        modifier = Modifier.testTag("auth_tab_login")
-                    )
-                    Tab(
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1; errorMessage = null },
-                        text = { Text("Signup", style = MaterialTheme.typography.labelLarge) },
-                        modifier = Modifier.testTag("auth_tab_signup")
-                    )
-                    Tab(
-                        selected = selectedTab == 2,
-                        onClick = { selectedTab = 2; errorMessage = null },
-                        text = { Text("Recovery", style = MaterialTheme.typography.labelLarge) },
-                        modifier = Modifier.testTag("auth_tab_recovery")
-                    )
-                }
-
-                if (isCheckingSession && !isLoading) {
-                    Spacer(Modifier.height(12.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.testTag("auth_session_checking")
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            color = VentaGold,
-                            strokeWidth = 2.dp
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "Checking existing Google session...",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = VentaGold
-                        )
-                    }
-                }
-
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Google login ki zaroorat nahi. Apna username aur password use karein.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
+                )
                 Spacer(Modifier.height(18.dp))
-
-                when (selectedTab) {
-                    0 -> {
-                        Text(
-                            text = "Player & Organizer Access",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = TextPrimary
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = "Sign in securely with your Google account to enter Free Fire tournaments, unlock room credentials, or manage the arena.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary
-                        )
-                        Spacer(Modifier.height(18.dp))
-                        GoogleSignInActionButton(
-                            label = "Sign in with Google",
-                            isLoading = isLoading,
-                            onClick = ::launchInteractiveGoogleSignIn
-                        )
-                    }
-
-                    1 -> {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.PersonAdd, contentDescription = null, tint = VentaGold)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = "Create Player Profile",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = TextPrimary
-                            )
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = "Public signup creates a verified Player account automatically. Next, link your Free Fire IGN and numeric UID to compete.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        FeatureBullet(Icons.Default.SportsEsports, "Solo, Duo & Squad Free Fire Cups")
-                        FeatureBullet(Icons.Default.Security, "Protected Room ID & Password Vault")
-                        FeatureBullet(Icons.Default.VerifiedUser, "Real-time Official Leaderboards")
-                        Spacer(Modifier.height(16.dp))
-                        GoogleSignInActionButton(
-                            label = "Continue with Google",
-                            isLoading = isLoading,
-                            onClick = ::launchInteractiveGoogleSignIn
-                        )
-                    }
-
-                    else -> {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.LockReset, contentDescription = null, tint = VentaOrange)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = "Account & Password Recovery",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = TextPrimary
-                            )
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = "VENTA ESPORTS uses Google Identity authentication—no separate app password is stored or exposed. Recover your Google credentials safely below.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary
-                        )
-                        Spacer(Modifier.height(16.dp))
-                        OutlinedButton(
-                            onClick = {
-                                runCatching {
-                                    val intent = Intent(
-                                        Intent.ACTION_VIEW,
-                                        Uri.parse("https://accounts.google.com/signin/recovery")
-                                    )
-                                    context.startActivity(intent)
-                                }.onFailure {
-                                    errorMessage = "Unable to open a web browser for Google Account recovery on this device."
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("open_google_recovery_btn"),
-                            border = BorderStroke(1.dp, VentaOrange),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = VentaOrange)
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Open Google Account Recovery", style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                }
-
+                androidx.compose.material3.OutlinedTextField(
+                    value = username,
+                    onValueChange = { username = it; errorMessage = null },
+                    modifier = Modifier.fillMaxWidth().testTag("username_field"),
+                    label = { Text("Naam / Username") },
+                    singleLine = true,
+                    enabled = !isLoading
+                )
+                Spacer(Modifier.height(12.dp))
+                androidx.compose.material3.OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it; errorMessage = null },
+                    modifier = Modifier.fillMaxWidth().testTag("password_field"),
+                    label = { Text("Password") },
+                    singleLine = true,
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    enabled = !isLoading
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Username 3–20 characters. Password kam se kam 6 characters. Password secure Firebase Authentication mein store hota hai.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary
+                )
                 if (errorMessage != null) {
-                    Spacer(Modifier.height(14.dp))
-                    Surface(
-                        color = DangerRed.copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, DangerRed.copy(alpha = 0.5f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("auth_error_banner")
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            SelectionContainer {
-                                Text(
-                                    text = errorMessage!!,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = DangerRed
-                                )
-                            }
-                            if (offerAddDeviceAccount) {
-                                Spacer(Modifier.height(10.dp))
-                                OutlinedButton(
-                                    onClick = {
-                                        if (!openAddGoogleAccountSettings(context)) {
-                                            errorMessage = "Open Android Settings -> Accounts -> Add Account -> Google to sign in to your Google account."
-                                        }
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp)
-                                        .testTag("add_device_google_account_btn"),
-                                    border = BorderStroke(1.dp, VentaGold),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = VentaGold)
-                                ) {
-                                    Icon(Icons.Default.ManageAccounts, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("Add Google Account on Device", style = MaterialTheme.typography.labelLarge)
-                                }
-                            }
-                        }
-                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text(errorMessage!!, color = DangerRed, style = MaterialTheme.typography.bodySmall)
+                }
+                Spacer(Modifier.height(18.dp))
+                Button(
+                    onClick = ::submit,
+                    enabled = !isLoading,
+                    modifier = Modifier.fillMaxWidth().height(52.dp).testTag("username_auth_submit"),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = VentaOrange,
+                        contentColor = ObsidianBg
+                    )
+                ) {
+                    if (isLoading) CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        color = ObsidianBg,
+                        strokeWidth = 2.dp
+                    ) else Text(
+                        if (isLogin) "LOGIN & OPEN APP" else "CREATE ACCOUNT & START",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = { isLogin = !isLogin; errorMessage = null },
+                    enabled = !isLoading,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        if (isLogin) "New player? Create account" else "Already registered? Login",
+                        color = VentaGold
+                    )
                 }
             }
-
             Spacer(Modifier.height(18.dp))
             Text(
-                text = "Role-Based Zero-Trust Security • Free Fire Only",
-                style = MaterialTheme.typography.labelMedium,
-                color = TextSecondary
+                "Your account stays signed in on this device. Keep your password safe; username-only recovery is not available.",
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary,
+                textAlign = TextAlign.Center
             )
         }
     }
