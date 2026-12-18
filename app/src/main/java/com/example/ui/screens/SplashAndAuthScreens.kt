@@ -385,7 +385,7 @@ fun AuthScreen(
                 OutlinedButton(
                     onClick = { isLogin = !isLogin; errorMessage = null },
                     enabled = !isLoading,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().testTag("username_auth_mode_toggle")
                 ) {
                     Text(
                         if (isLogin) "New player? Create account" else "Already registered? Login",
