@@ -20,7 +20,9 @@ import com.example.data.model.SupportTicket
 import com.example.data.model.Tournament
 import com.example.data.model.TournamentMode
 import com.example.data.model.UserProfile
+import com.example.ui.VentaApp
 import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.DemoArenaScreen
 import com.example.ui.screens.HelpSupportScreen
 import com.example.ui.screens.HomeDashboardScreen
 import com.example.ui.screens.LeaderboardScreen
@@ -82,6 +84,7 @@ class ExampleRobolectricTest {
         val webClientId = context.getString(R.string.default_web_client_id)
 
         assertEquals("VENTA ESPORTS", appName)
+        assertEquals("com.aistudio.ventaesports.kxmzpq", BuildConfig.APPLICATION_ID)
         assertTrue("Expected firestore_database_id", dbId.isNotBlank())
         assertTrue("Expected default_web_client_id from google-services.json", webClientId.endsWith(".apps.googleusercontent.com"))
     }
@@ -357,5 +360,44 @@ class ExampleRobolectricTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("submit_ticket_btn").assertIsNotEnabled()
+    }
+
+    @Test
+    fun demo_arena_screen_renders_tournaments_rankings_and_retry() {
+        var retried = false
+        composeRule.setContent {
+            VentaEsportsTheme {
+                DemoArenaScreen(onRetryFirebase = { retried = true })
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("demo_mode_banner").assertExists()
+        composeRule.onNodeWithText("Bermuda Clash Open (Demo)").assertExists()
+
+        composeRule.onNodeWithTag("demo_tab_rankings").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("FF_APEX_IND").assertExists()
+
+        composeRule.onNodeWithTag("demo_tab_setup").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("demo_setup_retry_btn")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        assertTrue(retried)
+    }
+
+    @Test
+    fun venta_app_opens_demo_screen_when_firebase_unavailable() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            VentaEsportsTheme {
+                VentaApp(forceDemoMode = true)
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(1800L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("demo_mode_banner").assertExists()
     }
 }

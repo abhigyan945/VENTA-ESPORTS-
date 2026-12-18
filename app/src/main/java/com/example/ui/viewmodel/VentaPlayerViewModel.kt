@@ -123,11 +123,13 @@ class VentaPlayerViewModel(
     val isSubmitting: StateFlow<Boolean> = _isSubmitting.asStateFlow()
 
     val isOwner: Boolean
-        get() = com.example.data.firebase.isBootstrapOwnerUser(Firebase.auth.currentUser)
+        get() = com.example.data.firebase.isBootstrapOwnerUser(
+            runCatching { Firebase.auth.currentUser }.getOrNull()
+        )
 
     init {
         viewModelScope.launch {
-            val user = Firebase.auth.currentUser
+            val user = runCatching { Firebase.auth.currentUser }.getOrNull()
             if (user != null && user.uid == currentUserId) {
                 playerRepo.ensureUserProfile(user)
             }

@@ -86,6 +86,22 @@ tailrec fun Context?.findActivity(): Activity? = when (this) {
 
 fun findActivityOrContext(context: Context): Context = context.findActivity() ?: context
 
+fun isFirebaseConfigured(context: Context): Boolean {
+    val app = runCatching {
+        FirebaseApp.getApps(context).firstOrNull() ?: FirebaseApp.initializeApp(context)
+    }.getOrNull() ?: return false
+    val opts = app.options
+    if (opts.applicationId.isBlank() || opts.apiKey.isBlank()) return false
+    return runCatching {
+        context.getString(R.string.firestore_database_id).isNotBlank()
+    }.getOrDefault(false)
+}
+
+fun resolveFirebaseAuthOrNull(context: Context): FirebaseAuth? {
+    if (!isFirebaseConfigured(context)) return null
+    return runCatching { Firebase.auth }.getOrNull()
+}
+
 private fun resolveDefaultWebClientId(context: Context): String? {
     return try {
         context.getString(R.string.default_web_client_id).takeIf { it.isNotBlank() }
@@ -458,7 +474,7 @@ fun signOutUser(
             } catch (e: Exception) {
                 Log.w("Auth", "Failed to clear credential state: ${e.message}")
             } finally {
-                Firebase.auth.signOut()
+                runCatching { Firebase.auth.signOut() }
                 onSignOutComplete()
             }
         }

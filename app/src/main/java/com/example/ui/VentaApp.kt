@@ -38,12 +38,14 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -54,12 +56,14 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.R
 import com.example.data.firebase.AppUserRole
 import com.example.data.firebase.PreferencesManager
+import com.example.data.firebase.resolveFirebaseAuthOrNull
 import com.example.data.firebase.resolveUserRole
 import com.example.data.model.RegistrationStatus
 import com.example.data.repository.VentaAdminRepository
 import com.example.data.repository.VentaPlayerRepository
 import com.example.ui.components.EsportsLoadingState
-import com.example.ui.screens.EmailAuthScreen
+import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.DemoArenaScreen
 import com.example.ui.screens.HelpSupportScreen
 import com.example.ui.screens.HomeDashboardScreen
 import com.example.ui.screens.LeaderboardScreen
@@ -116,16 +120,29 @@ private sealed interface SubScreen {
 }
 
 @Composable
-fun VentaApp(auth: FirebaseAuth = Firebase.auth) {
+fun VentaApp(
+    auth: FirebaseAuth? = null,
+    forceDemoMode: Boolean = false
+) {
+    val context = LocalContext.current
     var splashDone by rememberSaveable { mutableStateOf(false) }
-    var currentUser by remember { mutableStateOf(auth.currentUser) }
+    var firebaseRetryTick by remember { mutableIntStateOf(0) }
+    val activeAuth = remember(auth, forceDemoMode, firebaseRetryTick) {
+        if (forceDemoMode) null else auth ?: resolveFirebaseAuthOrNull(context)
+    }
+    var currentUser by remember(activeAuth) { mutableStateOf(activeAuth?.currentUser) }
 
-    DisposableEffect(auth) {
-        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
-            currentUser = firebaseAuth.currentUser
+    DisposableEffect(activeAuth) {
+        if (activeAuth == null) {
+            currentUser = null
+            onDispose {}
+        } else {
+            val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+                currentUser = firebaseAuth.currentUser
+            }
+            activeAuth.addAuthStateListener(listener)
+            onDispose { activeAuth.removeAuthStateListener(listener) }
         }
-        auth.addAuthStateListener(listener)
-        onDispose { auth.removeAuthStateListener(listener) }
     }
 
     if (!splashDone) {
@@ -133,11 +150,16 @@ fun VentaApp(auth: FirebaseAuth = Firebase.auth) {
         return
     }
 
+    if (activeAuth == null) {
+        DemoArenaScreen(onRetryFirebase = { firebaseRetryTick++ })
+        return
+    }
+
     val user = currentUser
     if (user == null) {
-        EmailAuthScreen(
+        AuthScreen(
             onAuthSuccess = {
-                currentUser = auth.currentUser
+                currentUser = activeAuth.currentUser
             }
         )
     } else {
@@ -145,7 +167,7 @@ fun VentaApp(auth: FirebaseAuth = Firebase.auth) {
             AuthenticatedVentaShell(
                 currentUserId = user.uid,
                 onSignOutComplete = {
-                    currentUser = auth.currentUser
+                    currentUser = activeAuth.currentUser
                 }
             )
         }
