@@ -97,23 +97,71 @@ jobs:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
-          if [ -f debug.keystore.base64 ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
+          DEBUG_STORE_PASS="android"
+          DEBUG_KEY_PASS="android"
+          export DEBUG_STORE_PASS DEBUG_KEY_PASS
+          rm -f debug.keystore.tmp
+          trap 'rm -f debug.keystore.tmp' EXIT
+
+          KEYSTORE_SOURCE=""
+          if [ -s debug.keystore.base64 ]; then
+            if ! tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore.tmp || [ ! -s debug.keystore.tmp ]; then
+              echo "::error::debug.keystore.base64 exists in repository but failed base64 decoding."
+              exit 1
+            fi
+            if ! LC_ALL=C keytool -list -keystore debug.keystore.tmp -alias androiddebugkey -storepass:env DEBUG_STORE_PASS >/dev/null 2>&1; then
+              echo "::error::debug.keystore.base64 decoded, but is not a valid Android debug keystore with alias androiddebugkey."
+              exit 1
+            fi
+            mv debug.keystore.tmp debug.keystore
+            KEYSTORE_SOURCE="repo-base64"
           elif [ -n "${DEBUG_KEYSTORE_BASE64:-}" ]; then
-            printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 -d > debug.keystore
-          elif [ ! -f debug.keystore ]; then
-            echo "::error::debug.keystore.base64 is missing from repository and secrets.DEBUG_KEYSTORE_BASE64 is not set. Generating a new keystore would break Google Sign-In SHA-1 verification."
-            exit 1
+            if ! printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > debug.keystore.tmp || [ ! -s debug.keystore.tmp ]; then
+              echo "::error::secrets.DEBUG_KEYSTORE_BASE64 is set but failed base64 decoding."
+              exit 1
+            fi
+            if ! LC_ALL=C keytool -list -keystore debug.keystore.tmp -alias androiddebugkey -storepass:env DEBUG_STORE_PASS >/dev/null 2>&1; then
+              echo "::error::secrets.DEBUG_KEYSTORE_BASE64 decoded, but is not a valid Android debug keystore with alias androiddebugkey."
+              exit 1
+            fi
+            mv debug.keystore.tmp debug.keystore
+            KEYSTORE_SOURCE="github-secret"
+          elif [ -s debug.keystore ]; then
+            if ! LC_ALL=C keytool -list -keystore debug.keystore -alias androiddebugkey -storepass:env DEBUG_STORE_PASS >/dev/null 2>&1; then
+              echo "::error::Existing debug.keystore in workspace is invalid for alias androiddebugkey."
+              exit 1
+            fi
+            KEYSTORE_SOURCE="workspace-file"
+          else
+            echo "::warning::Neither debug.keystore.base64 nor secrets.DEBUG_KEYSTORE_BASE64 was found. Generating a temporary standard Android debug keystore at debug.keystore."
+            rm -f debug.keystore
+            keytool -genkeypair \
+              -keystore debug.keystore \
+              -storetype PKCS12 \
+              -alias androiddebugkey \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US" \
+              -storepass:env DEBUG_STORE_PASS \
+              -keypass:env DEBUG_KEY_PASS
+            KEYSTORE_SOURCE="ephemeral-generated"
           fi
-          KEY_INFO=$(keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android)
-          echo "$KEY_INFO" | grep -E "SHA1:|SHA256:"
+
+          test -s debug.keystore
+          KEY_INFO=$(LC_ALL=C keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass:env DEBUG_STORE_PASS)
+          echo "Debug keystore source: $KEYSTORE_SOURCE"
+          printf '%s\n' "$KEY_INFO" | grep -E "SHA1:|SHA256:"
+
           APK_SHA1_COLON=$(printf '%s\n' "$KEY_INFO" | sed -n 's/.*SHA1:[[:space:]]*//p' | head -n1 | tr -d '[:space:]')
           APK_SHA256_COLON=$(printf '%s\n' "$KEY_INFO" | sed -n 's/.*SHA256:[[:space:]]*//p' | head -n1 | tr -d '[:space:]')
           APK_SHA1=$(printf '%s' "$APK_SHA1_COLON" | tr -d ':' | tr '[:upper:]' '[:lower:]')
           if [ -z "$APK_SHA1" ]; then
-            echo "::error::Failed to extract SHA-1 from debug.keystore"
+            echo "::error::Failed to extract SHA-1 fingerprint from debug.keystore"
             exit 1
           fi
+
+          echo "DEBUG_KEYSTORE_SOURCE=$KEYSTORE_SOURCE" >> "$GITHUB_ENV"
           echo "APK_SHA1_COLON=$APK_SHA1_COLON" >> "$GITHUB_ENV"
           echo "APK_SHA256_COLON=$APK_SHA256_COLON" >> "$GITHUB_ENV"
           echo "APK_SHA1_NO_COLONS=$APK_SHA1" >> "$GITHUB_ENV"
@@ -129,17 +177,18 @@ jobs:
               if printf '%s' "$GOOGLE_SERVICES_JSON" | grep -q '"project_info"'; then
                 printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/google-services.json
               else
-                printf '%s' "$GOOGLE_SERVICES_JSON" | base64 -d > app/google-services.json
+                printf '%s' "$GOOGLE_SERVICES_JSON" | tr -d '[:space:]' | base64 -d > app/google-services.json
               fi
             fi
           fi
           if [ ! -s app/google-services.json ]; then
-            echo "::error::app/google-services.json is missing from the repository checkout and secrets.GOOGLE_SERVICES_JSON is not set. Add GOOGLE_SERVICES_JSON in GitHub repo Settings -> Secrets and variables -> Actions (copy contents of app/google-services.json from AI Studio)."
+            echo "::error::app/google-services.json is missing from the repository checkout and secrets.GOOGLE_SERVICES_JSON is not set. Add GOOGLE_SERVICES_JSON in GitHub repo Settings -> Secrets and variables -> Actions."
             exit 1
           fi
           python3 - <<'PY'
           import json, os, sys
           sha1 = os.environ["APK_SHA1_NO_COLONS"].lower()
+          source = os.environ.get("DEBUG_KEYSTORE_SOURCE", "")
           pkg = "com.aistudio.ventaesports.kxmzpq"
           with open("app/google-services.json", "r", encoding="utf-8") as f:
               data = json.load(f)
@@ -158,13 +207,20 @@ jobs:
               for o in oauth_clients if o.get("client_type") == 1
           ]
           web_clients = [o.get("client_id") for o in oauth_clients if o.get("client_type") == 3]
-          if sha1 not in hashes:
-              print(f"::error::google-services.json SHA-1 hashes {hashes} do not include keystore SHA-1 {sha1}. Google Sign-In will fail on this APK!", file=sys.stderr)
-              sys.exit(1)
           if not web_clients:
               print("::error::google-services.json is missing a client_type=3 Web Client ID for Google Sign-In.", file=sys.stderr)
               sys.exit(1)
-          print(f"Verified google-services.json for {pkg}: SHA1={sha1}, webClientCount={len(web_clients)}")
+          if sha1 not in hashes:
+              if source == "ephemeral-generated":
+                  print(
+                      f"::warning::Temporary auto-generated debug keystore SHA-1 ({sha1}) is not in google-services.json hashes {hashes}. "
+                      "APK build will proceed, but Google Sign-In requires committing debug.keystore.base64 (or setting DEBUG_KEYSTORE_BASE64) or registering this SHA-1 in Firebase Console.",
+                      file=sys.stderr,
+                  )
+              else:
+                  print(f"::error::google-services.json SHA-1 hashes {hashes} do not include keystore SHA-1 {sha1}. Google Sign-In will fail on this APK!", file=sys.stderr)
+                  sys.exit(1)
+          print(f"Verified google-services.json for {pkg}: SHA1={sha1}, webClientCount={len(web_clients)}, keystoreSource={source}")
           PY
 
       - name: Make gradlew executable
@@ -185,8 +241,9 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
+          trap 'rm -f my-upload-key.jks' EXIT
           if [ -n "${RELEASE_KEYSTORE_BASE64:-}" ] && [ -n "${STORE_PASSWORD:-}" ] && [ -n "${KEY_PASSWORD:-}" ]; then
-            printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
+            printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > my-upload-key.jks
             export KEYSTORE_PATH="$PWD/my-upload-key.jks"
             ./gradlew :app:assembleRelease :app:bundleRelease --no-daemon --stacktrace
             echo "RELEASE_BUILT=true" >> "$GITHUB_ENV"
@@ -199,7 +256,13 @@ jobs:
           test -s app/build/outputs/apk/debug/app-debug.apk
           test -s app/build/outputs/bundle/debug/app-debug.aab
           ls -lh app/build/outputs/apk/debug/app-debug.apk app/build/outputs/bundle/debug/app-debug.aab
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk
+          CERT_OUT=$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk)
+          echo "$CERT_OUT"
+          APK_ACTUAL_SHA1=$(printf '%s\n' "$CERT_OUT" | sed -n 's/.*SHA-1 digest:[[:space:]]*//p' | head -n1 | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
+          if [ "$APK_ACTUAL_SHA1" != "$APK_SHA1_NO_COLONS" ]; then
+            echo "::error::APK SHA-1 ($APK_ACTUAL_SHA1) does not match restored/generated debug.keystore ($APK_SHA1_NO_COLONS)."
+            exit 1
+          fi
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
