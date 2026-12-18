@@ -214,7 +214,7 @@ private fun AuthenticatedVentaShell(
 
     val myPerm = (myAdminState as? UiState.Success)?.data
     val effectiveRole = resolveUserRole(playerVm.isOwner, myPerm)
-    val hasStaffAccess = effectiveRole != AppUserRole.PLAYER
+    val hasStaffAccess = playerVm.isOwner
 
     val profile = (profileState as? UiState.Success)?.data
     val tournaments = (tournamentsState as? UiState.Success)?.data.orEmpty()
