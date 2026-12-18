@@ -43,19 +43,11 @@
       },
       "oauth_client": [
         {
-          "client_id": "295655268367-08jv12egoegscv11b3ju0crd7prork0g.apps.googleusercontent.com",
+          "client_id": "295655268367-pgujd0pi1h19p72g74r96q06n8t842r8.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
             "package_name": "com.aistudio.ventaesports.kxmzpq",
-            "certificate_hash": "6b79575fb8c5f9b007ef365d233af140d5e27914"
-          }
-        },
-        {
-          "client_id": "295655268367-mp4nqasj35dt7a7k66spgc05bhs6s01m.apps.googleusercontent.com",
-          "client_type": 1,
-          "android_info": {
-            "package_name": "com.aistudio.ventaesports.kxmzpq",
-            "certificate_hash": "1a8a37573854062fef0bddd9516db4870512832f"
+            "certificate_hash": "856e4bc03620ed3621b0920109054f295a5ceb84"
           }
         },
         {
