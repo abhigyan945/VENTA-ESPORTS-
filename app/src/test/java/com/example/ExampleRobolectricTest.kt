@@ -165,7 +165,7 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithTag("tournament_search_input").performTextInput("Purgatory")
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("Purgatory Duo Bash").assertExists()
+        composeRule.onNodeWithText("Purgatory Duo Bash").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithText("Bermuda Clash Cup").fetchSemanticsNodes().isEmpty())
     }
 
@@ -189,7 +189,7 @@ class ExampleRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("Free Fire Profile Required").assertExists()
+        composeRule.onNodeWithText("Free Fire Profile Required").assertIsDisplayed()
         composeRule.onNodeWithText("SET FREE FIRE UID").performClick()
         assertTrue(redirectedToProfile)
     }
@@ -245,10 +245,10 @@ class ExampleRobolectricTest {
 
         composeRule.onNodeWithText("OWNER SUPER ADMIN CONSOLE").performScrollTo().performClick()
         assertTrue(ownerConsoleClicked)
-        composeRule.onNodeWithTag("menu_notifications").performScrollTo().assertExists()
-        composeRule.onNodeWithTag("menu_match_history").performScrollTo().assertExists()
-        composeRule.onNodeWithTag("menu_support").performScrollTo().assertExists()
-        composeRule.onNodeWithTag("menu_settings").performScrollTo().assertExists()
+        composeRule.onNodeWithTag("menu_notifications").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("menu_match_history").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("menu_support").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("menu_settings").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("profile_logout_btn").performScrollTo().assertIsEnabled()
     }
 
@@ -292,8 +292,8 @@ class ExampleRobolectricTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("FF_APEX").assertExists()
-        composeRule.onNodeWithText("BOOYAH").assertExists()
+        composeRule.onNodeWithText("FF_APEX").assertIsDisplayed()
+        composeRule.onNodeWithText("BOOYAH").assertIsDisplayed()
     }
 
     @Test
@@ -310,7 +310,7 @@ class ExampleRobolectricTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Room Unlocked").assertExists()
+        composeRule.onNodeWithText("Room Unlocked").assertIsDisplayed()
     }
 
     @Test
@@ -330,7 +330,7 @@ class ExampleRobolectricTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("SLOT #7").assertExists()
+        composeRule.onNodeWithText("SLOT #7").assertIsDisplayed()
     }
 
     @Test
