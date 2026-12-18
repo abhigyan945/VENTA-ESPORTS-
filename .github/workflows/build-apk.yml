@@ -79,17 +79,26 @@ jobs:
 
       - name: Restore and verify debug keystore
         shell: bash
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
           if [ -f debug.keystore.base64 ]; then
             base64 -d debug.keystore.base64 > debug.keystore
+          elif [ -n "${DEBUG_KEYSTORE_BASE64:-}" ]; then
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 -d > debug.keystore
           elif [ ! -f debug.keystore ]; then
-            keytool -genkeypair -v -keystore debug.keystore \
-              -storepass android -alias androiddebugkey -keypass android \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+            echo "::error::debug.keystore.base64 is missing from repository and secrets.DEBUG_KEYSTORE_BASE64 is not set. Generating a new keystore would break Google Sign-In SHA-1 verification."
+            exit 1
           fi
-          keytool -list -keystore debug.keystore -alias androiddebugkey -storepass android >/dev/null
+          KEY_INFO=$(keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android)
+          echo "$KEY_INFO" | grep -E "SHA1:|SHA256:"
+          APK_SHA1=$(printf '%s\n' "$KEY_INFO" | sed -n 's/.*SHA1:[[:space:]]*//p' | head -n1 | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          if [ -z "$APK_SHA1" ]; then
+            echo "::error::Failed to extract SHA-1 from debug.keystore"
+            exit 1
+          fi
+          echo "APK_SHA1_NO_COLONS=$APK_SHA1" >> "$GITHUB_ENV"
 
       - name: Restore and verify google-services.json
         shell: bash
@@ -110,6 +119,35 @@ jobs:
             echo "::error::app/google-services.json is missing from the repository checkout and secrets.GOOGLE_SERVICES_JSON is not set. Add GOOGLE_SERVICES_JSON in GitHub repo Settings -> Secrets and variables -> Actions (copy contents of app/google-services.json from AI Studio)."
             exit 1
           fi
+          python3 - <<'PY'
+          import json, os, sys
+          sha1 = os.environ["APK_SHA1_NO_COLONS"].lower()
+          pkg = "com.aistudio.ventaesports.kxmzpq"
+          with open("app/google-services.json", "r", encoding="utf-8") as f:
+              data = json.load(f)
+          clients = data.get("client", [])
+          matched_client = None
+          for c in clients:
+              if c.get("client_info", {}).get("android_client_info", {}).get("package_name") == pkg:
+                  matched_client = c
+                  break
+          if not matched_client:
+              print(f"::error::google-services.json does not contain package {pkg}", file=sys.stderr)
+              sys.exit(1)
+          oauth_clients = matched_client.get("oauth_client", [])
+          hashes = [
+              o.get("android_info", {}).get("certificate_hash", "").lower()
+              for o in oauth_clients if o.get("client_type") == 1
+          ]
+          web_clients = [o.get("client_id") for o in oauth_clients if o.get("client_type") == 3]
+          if sha1 not in hashes:
+              print(f"::error::google-services.json SHA-1 hashes {hashes} do not include keystore SHA-1 {sha1}. Google Sign-In will fail on this APK!", file=sys.stderr)
+              sys.exit(1)
+          if not web_clients:
+              print("::error::google-services.json is missing a client_type=3 Web Client ID for Google Sign-In.", file=sys.stderr)
+              sys.exit(1)
+          print(f"Verified google-services.json for {pkg}: SHA1={sha1}, webClientCount={len(web_clients)}")
+          PY
 
       - name: Make gradlew executable
         run: chmod +x gradlew
@@ -123,6 +161,7 @@ jobs:
           set -euo pipefail
           test -s app/build/outputs/apk/debug/app-debug.apk
           ls -lh app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4

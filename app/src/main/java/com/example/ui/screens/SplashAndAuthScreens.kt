@@ -32,6 +32,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.LockReset
@@ -504,11 +505,13 @@ fun AuthScreen(
                             .testTag("auth_error_banner")
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
-                            Text(
-                                text = errorMessage!!,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = DangerRed
-                            )
+                            SelectionContainer {
+                                Text(
+                                    text = errorMessage!!,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = DangerRed
+                                )
+                            }
                             if (offerAddDeviceAccount) {
                                 Spacer(Modifier.height(10.dp))
                                 OutlinedButton(

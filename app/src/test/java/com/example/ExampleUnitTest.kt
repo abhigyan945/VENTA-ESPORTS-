@@ -1,10 +1,12 @@
 package com.example
 
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialCustomException
 import androidx.credentials.exceptions.GetCredentialInterruptedException
 import androidx.credentials.exceptions.NoCredentialException
 import com.example.data.firebase.AppUserRole
 import com.example.data.firebase.BOOTSTRAP_OWNER_EMAIL
+import com.example.data.firebase.SigningFingerprints
 import com.example.data.firebase.classifyAuthError
 import com.example.data.firebase.isBootstrapOwnerEmail
 import com.example.data.firebase.isDeviceAccountMissingError
@@ -118,5 +120,15 @@ class ExampleUnitTest {
         assertTrue(isDeviceAccountMissingError(NoCredentialException("none")))
         assertTrue(isDeviceAccountMissingError(GetCredentialCancellationException("cancelled")))
         assertFalse(isDeviceAccountMissingError(GetCredentialInterruptedException("interrupted")))
+
+        val devErr = GetCredentialCustomException(
+            type = "android.credentials.GetCredentialException.TYPE_UNKNOWN",
+            errorMessage = "[28444] Developer console is not set up correctly."
+        )
+        val fp = SigningFingerprints(sha1 = "6B:79:AA", sha256 = "71:34:BB")
+        val msg = classifyAuthError(devErr, fp)
+        assertTrue(msg.contains("DEVELOPER_ERROR"))
+        assertTrue(msg.contains("6B:79:AA"))
+        assertFalse(isDeviceAccountMissingError(GetCredentialCancellationException("[28444] Developer console is not set up correctly")))
     }
 }
