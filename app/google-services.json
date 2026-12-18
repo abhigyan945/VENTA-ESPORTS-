@@ -43,6 +43,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "295655268367-08jv12egoegscv11b3ju0crd7prork0g.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.ventaesports.kxmzpq",
+            "certificate_hash": "6b79575fb8c5f9b007ef365d233af140d5e27914"
+          }
+        },
+        {
           "client_id": "295655268367-pgujd0pi1h19p72g74r96q06n8t842r8.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
