@@ -16,8 +16,9 @@ android {
     applicationId = "com.aistudio.ventaesports.kxmzpq"
     minSdk = 24
     targetSdk = 36
-    versionCode = 2
-    versionName = "1.1"
+    val ciBuildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+    versionCode = if (ciBuildNumber != null && ciBuildNumber >= 1) ciBuildNumber + 10 else 2
+    versionName = if (ciBuildNumber != null && ciBuildNumber >= 1) "1.1.$ciBuildNumber" else "1.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

@@ -8,14 +8,28 @@ on:
 
 jobs:
   build-apk:
-    name: Build Installable Debug APK
+    name: Build Installable Android APK & AAB
     runs-on: ubuntu-latest
     permissions:
       contents: write
 
     steps:
-      - name: Checkout repository
+      - name: Checkout latest repository commit
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Record commit and version metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          APP_VERSION_CODE=$((GITHUB_RUN_NUMBER + 10))
+          APP_VERSION_NAME="1.1.${GITHUB_RUN_NUMBER}"
+          echo "SHORT_SHA=$SHORT_SHA" >> "$GITHUB_ENV"
+          echo "APP_VERSION_CODE=$APP_VERSION_CODE" >> "$GITHUB_ENV"
+          echo "APP_VERSION_NAME=$APP_VERSION_NAME" >> "$GITHUB_ENV"
+          echo "Building branch=${GITHUB_REF_NAME} commit=${GITHUB_SHA} build=#${GITHUB_RUN_NUMBER} versionCode=${APP_VERSION_CODE} versionName=${APP_VERSION_NAME}"
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -93,11 +107,15 @@ jobs:
           fi
           KEY_INFO=$(keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android)
           echo "$KEY_INFO" | grep -E "SHA1:|SHA256:"
-          APK_SHA1=$(printf '%s\n' "$KEY_INFO" | sed -n 's/.*SHA1:[[:space:]]*//p' | head -n1 | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          APK_SHA1_COLON=$(printf '%s\n' "$KEY_INFO" | sed -n 's/.*SHA1:[[:space:]]*//p' | head -n1 | tr -d '[:space:]')
+          APK_SHA256_COLON=$(printf '%s\n' "$KEY_INFO" | sed -n 's/.*SHA256:[[:space:]]*//p' | head -n1 | tr -d '[:space:]')
+          APK_SHA1=$(printf '%s' "$APK_SHA1_COLON" | tr -d ':' | tr '[:upper:]' '[:lower:]')
           if [ -z "$APK_SHA1" ]; then
             echo "::error::Failed to extract SHA-1 from debug.keystore"
             exit 1
           fi
+          echo "APK_SHA1_COLON=$APK_SHA1_COLON" >> "$GITHUB_ENV"
+          echo "APK_SHA256_COLON=$APK_SHA256_COLON" >> "$GITHUB_ENV"
           echo "APK_SHA1_NO_COLONS=$APK_SHA1" >> "$GITHUB_ENV"
 
       - name: Restore and verify google-services.json
@@ -152,15 +170,35 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
-      - name: Build Debug APK
-        run: ./gradlew app:assembleDebug --no-daemon --stacktrace
+      - name: Run unit and Robolectric UI tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
 
-      - name: Verify APK output
+      - name: Build Debug APK and AAB
+        run: ./gradlew :app:assembleDebug :app:bundleDebug --no-daemon --stacktrace
+
+      - name: Build Signed Release APK and AAB (when release keystore secrets exist)
+        if: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' && secrets.STORE_PASSWORD != '' && secrets.KEY_PASSWORD != '' }}
+        shell: bash
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "${RELEASE_KEYSTORE_BASE64:-}" ] && [ -n "${STORE_PASSWORD:-}" ] && [ -n "${KEY_PASSWORD:-}" ]; then
+            printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
+            export KEYSTORE_PATH="$PWD/my-upload-key.jks"
+            ./gradlew :app:assembleRelease :app:bundleRelease --no-daemon --stacktrace
+            echo "RELEASE_BUILT=true" >> "$GITHUB_ENV"
+          fi
+
+      - name: Verify APK & AAB outputs and signing certificate
         shell: bash
         run: |
           set -euo pipefail
           test -s app/build/outputs/apk/debug/app-debug.apk
-          ls -lh app/build/outputs/apk/debug/app-debug.apk
+          test -s app/build/outputs/bundle/debug/app-debug.aab
+          ls -lh app/build/outputs/apk/debug/app-debug.apk app/build/outputs/bundle/debug/app-debug.aab
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload Debug APK artifact
@@ -171,18 +209,63 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish public APK on GitHub Releases
+      - name: Upload Debug AAB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: venta-esports-debug-aab
+          path: app/build/outputs/bundle/debug/app-debug.aab
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Signed Release artifacts (if built)
+        if: env.RELEASE_BUILT == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: venta-esports-release-artifacts
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Publish fresh APK and AAB on GitHub Releases
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          VERSIONED_APK="VENTA-ESPORTS-v${APP_VERSION_NAME}-b${GITHUB_RUN_NUMBER}-${SHORT_SHA}.apk"
+          VERSIONED_AAB="VENTA-ESPORTS-v${APP_VERSION_NAME}-b${GITHUB_RUN_NUMBER}-${SHORT_SHA}.aab"
           cp app/build/outputs/apk/debug/app-debug.apk VENTA-ESPORTS.apk
+          cp app/build/outputs/apk/debug/app-debug.apk "$VERSIONED_APK"
+          cp app/build/outputs/bundle/debug/app-debug.aab "$VERSIONED_AAB"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -f latest "$GITHUB_SHA"
+          git push -f origin "refs/tags/latest"
+
+          RELEASE_TITLE="VENTA ESPORTS v${APP_VERSION_NAME} (Build #${GITHUB_RUN_NUMBER} • ${SHORT_SHA})"
+          RELEASE_NOTES=$(printf '%s\n' \
+            "Latest verified Android build of VENTA ESPORTS." \
+            "" \
+            "- **Branch**: \`${GITHUB_REF_NAME}\`" \
+            "- **Commit**: \`${GITHUB_SHA}\`" \
+            "- **Build Number**: \`#${GITHUB_RUN_NUMBER}\`" \
+            "- **Application ID**: \`com.aistudio.ventaesports.kxmzpq\`" \
+            "- **Version**: \`${APP_VERSION_NAME}\` (\`versionCode ${APP_VERSION_CODE}\`)" \
+            "- **Signing SHA-1**: \`${APK_SHA1_COLON}\`" \
+            "- **Signing SHA-256**: \`${APK_SHA256_COLON}\`" \
+            "" \
+            "Download **\`${VERSIONED_APK}\`** or **\`VENTA-ESPORTS.apk\`** below and install to update over previous builds without losing your Firebase session or data.")
+
           if gh release view latest >/dev/null 2>&1; then
-            gh release upload latest VENTA-ESPORTS.apk --clobber
+            gh release edit latest --tag latest --title "$RELEASE_TITLE" --notes "$RELEASE_NOTES"
+            gh release upload latest VENTA-ESPORTS.apk "$VERSIONED_APK" "$VERSIONED_AAB" --clobber
           else
-            gh release create latest VENTA-ESPORTS.apk \
-              --title "VENTA ESPORTS APK" \
-              --notes "Latest installable Android APK for VENTA ESPORTS."
+            gh release create latest VENTA-ESPORTS.apk "$VERSIONED_APK" "$VERSIONED_AAB" \
+              --target "$GITHUB_SHA" \
+              --title "$RELEASE_TITLE" \
+              --notes "$RELEASE_NOTES"
           fi
