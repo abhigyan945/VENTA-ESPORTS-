@@ -1,7 +1,12 @@
 package com.example.ui.components
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -38,13 +43,18 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -104,6 +114,42 @@ fun formatRemaining(targetMillis: Long, nowMillis: Long = System.currentTimeMill
 }
 
 @Composable
+fun TacticalSectionHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    accent: Color = VentaOrange,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height(16.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(accent)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                color = TextPrimary
+            )
+        }
+        if (actionLabel != null && onAction != null) {
+            TextButton(onClick = onAction) {
+                Text(actionLabel, color = accent, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+@Composable
 fun VentaSurfaceCard(
     modifier: Modifier = Modifier,
     borderColor: Color = CardBorder,
@@ -116,9 +162,21 @@ fun VentaSurfaceCard(
         color = backgroundColor,
         shape = MaterialTheme.shapes.medium,
         border = BorderStroke(1.dp, borderColor),
-        tonalElevation = 2.dp
+        tonalElevation = 3.dp
     ) {
-        Column(modifier = Modifier.padding(16.dp), content = content)
+        Column(
+            modifier = Modifier
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            ElevatedSurface.copy(alpha = 0.28f),
+                            Color.Transparent
+                        )
+                    )
+                )
+                .padding(16.dp),
+            content = content
+        )
     }
 }
 
@@ -132,37 +190,61 @@ fun VentaPrimaryButton(
     icon: ImageVector? = null,
     testTag: String = "venta_primary_btn"
 ) {
+    val active = enabled && !isLoading
     Button(
         onClick = onClick,
-        enabled = enabled && !isLoading,
+        enabled = active,
         modifier = modifier
             .height(50.dp)
             .testTag(testTag),
         shape = MaterialTheme.shapes.small,
         colors = ButtonDefaults.buttonColors(
-            containerColor = VentaOrange,
+            containerColor = Color.Transparent,
             contentColor = ObsidianBg,
             disabledContainerColor = ElevatedSurface,
             disabledContentColor = TextMuted
         ),
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp)
+        contentPadding = PaddingValues(0.dp)
     ) {
-        if (isLoading) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(20.dp),
-                color = ObsidianBg,
-                strokeWidth = 2.dp
-            )
-        } else {
-            if (icon != null) {
-                Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (active) {
+                        Modifier.background(
+                            Brush.horizontalGradient(
+                                colors = listOf(VentaOrange, Color(0xFFFF8800))
+                            )
+                        )
+                    } else {
+                        Modifier.background(ElevatedSurface)
+                    }
+                )
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            if (isLoading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(20.dp),
+                    color = VentaOrange,
+                    strokeWidth = 2.dp
+                )
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    if (icon != null) {
+                        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold
-            )
         }
     }
 }
@@ -436,12 +518,23 @@ fun StatPill(
 ) {
     Surface(
         modifier = modifier,
-        color = ElevatedSurface,
+        color = SlateSurface,
         shape = MaterialTheme.shapes.small,
-        border = BorderStroke(1.dp, CardBorder)
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.28f))
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .drawBehind {
+                    drawLine(
+                        color = accent,
+                        start = Offset(0f, 0f),
+                        end = Offset(size.width, 0f),
+                        strokeWidth = 3.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                }
+                .padding(horizontal = 10.dp, vertical = 11.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
@@ -505,6 +598,16 @@ fun EsportsEmptyState(
 
 @Composable
 fun EsportsLoadingState(message: String = "Syncing arena feed...") {
+    val pulseTransition = rememberInfiniteTransition(label = "arenaLoader")
+    val ringScale by pulseTransition.animateFloat(
+        initialValue = 0.92f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(750, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "ringScale"
+    )
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -512,9 +615,33 @@ fun EsportsLoadingState(message: String = "Syncing arena feed...") {
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            CircularProgressIndicator(color = VentaOrange, strokeWidth = 3.dp)
+            Box(contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .scale(ringScale)
+                        .clip(CircleShape)
+                        .background(VentaOrange.copy(alpha = 0.14f))
+                )
+                CircularProgressIndicator(
+                    modifier = Modifier.size(44.dp),
+                    color = VentaOrange,
+                    trackColor = ElevatedSurface,
+                    strokeWidth = 3.dp
+                )
+                Icon(
+                    imageVector = Icons.Default.SportsEsports,
+                    contentDescription = null,
+                    tint = VentaGold,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
             Spacer(Modifier.height(14.dp))
-            Text(text = message, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+            Text(
+                text = message,
+                style = MaterialTheme.typography.labelLarge,
+                color = TextSecondary
+            )
         }
     }
 }

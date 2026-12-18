@@ -70,6 +70,7 @@ import com.example.ui.components.EsportsErrorState
 import com.example.ui.components.EsportsLoadingState
 import com.example.ui.components.ModeBadge
 import com.example.ui.components.StatPill
+import com.example.ui.components.TacticalSectionHeader
 import com.example.ui.components.TournamentCard
 import com.example.ui.components.VentaPrimaryButton
 import com.example.ui.components.VentaSurfaceCard
@@ -132,70 +133,79 @@ fun HomeDashboardScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Row(
+            Surface(
+                color = SlateSurface.copy(alpha = 0.72f),
+                shape = MaterialTheme.shapes.medium,
+                border = BorderStroke(1.dp, CardBorder),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 720.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .widthIn(max = 720.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_venta_logo),
-                        contentDescription = "VENTA ESPORTS",
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(RoundedCornerShape(10.dp)),
-                        contentScale = ContentScale.Crop
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = "VENTA ESPORTS",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = TextPrimary
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_venta_logo),
+                            contentDescription = "VENTA ESPORTS",
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(10.dp)),
+                            contentScale = ContentScale.Crop
                         )
-                        Text(
-                            text = profile?.freeFireName?.takeIf { it.isNotBlank() }
-                                ?.let { "FF IGN: $it" }
-                                ?: "Free Fire Arena • Ready to Drop",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = VentaGold
-                        )
-                    }
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (hasStaffAccess) {
-                        IconButton(
-                            onClick = onOpenOwnerDashboard,
-                            modifier = Modifier.testTag("home_owner_console_btn")
-                        ) {
-                            Icon(
-                                Icons.Default.AdminPanelSettings,
-                                contentDescription = "Owner Console",
-                                tint = VentaGold
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = "VENTA ESPORTS",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = TextPrimary
+                            )
+                            Text(
+                                text = profile?.freeFireName?.takeIf { it.isNotBlank() }
+                                    ?.let { "FF IGN: $it" }
+                                    ?: "Free Fire Arena • Ready to Drop",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = VentaGold
                             )
                         }
                     }
-                    IconButton(
-                        onClick = onOpenNotifications,
-                        modifier = Modifier.testTag("home_notifications_btn")
-                    ) {
-                        BadgedBox(
-                            badge = {
-                                if (unreadCount > 0) {
-                                    Badge(containerColor = VentaOrange, contentColor = ObsidianBg) {
-                                        Text(unreadCount.coerceAtMost(99).toString())
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (hasStaffAccess) {
+                            IconButton(
+                                onClick = onOpenOwnerDashboard,
+                                modifier = Modifier.testTag("home_owner_console_btn")
+                            ) {
+                                Icon(
+                                    Icons.Default.AdminPanelSettings,
+                                    contentDescription = "Owner Console",
+                                    tint = VentaGold
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = onOpenNotifications,
+                            modifier = Modifier.testTag("home_notifications_btn")
+                        ) {
+                            BadgedBox(
+                                badge = {
+                                    if (unreadCount > 0) {
+                                        Badge(containerColor = VentaOrange, contentColor = ObsidianBg) {
+                                            Text(unreadCount.coerceAtMost(99).toString())
+                                        }
                                     }
                                 }
+                            ) {
+                                Icon(
+                                    Icons.Default.Notifications,
+                                    contentDescription = "Notifications",
+                                    tint = TextPrimary
+                                )
                             }
-                        ) {
-                            Icon(
-                                Icons.Default.Notifications,
-                                contentDescription = "Notifications",
-                                tint = TextPrimary
-                            )
                         }
                     }
                 }
@@ -336,11 +346,7 @@ fun HomeDashboardScreen(
 
         if (announcements.isNotEmpty()) {
             item {
-                Text(
-                    text = "ARENA ANNOUNCEMENTS",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = TextSecondary
-                )
+                TacticalSectionHeader(title = "ARENA ANNOUNCEMENTS", accent = VentaGold)
                 Spacer(Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(announcements.take(5), key = { it.id }) { ann ->
@@ -382,16 +388,12 @@ fun HomeDashboardScreen(
         val myUpcomingMatches = matches.filter { it.tournamentId in registeredTourIds }
         if (myUpcomingMatches.isNotEmpty()) {
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("MY NEXT MATCH", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
-                    TextButton(onClick = onOpenMyTournaments) {
-                        Text("My Entries", color = VentaOrange)
-                    }
-                }
+                TacticalSectionHeader(
+                    title = "MY NEXT MATCH",
+                    accent = VentaOrange,
+                    actionLabel = "My Entries",
+                    onAction = onOpenMyTournaments
+                )
                 val nextMatch = myUpcomingMatches.first()
                 VentaSurfaceCard(
                     borderColor = VentaOrange.copy(alpha = 0.5f),
@@ -427,16 +429,12 @@ fun HomeDashboardScreen(
         }
 
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("FREE FIRE TOURNAMENTS", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
-                TextButton(onClick = onOpenAllTournaments) {
-                    Text("View All", color = VentaOrange)
-                }
-            }
+            TacticalSectionHeader(
+                title = "FREE FIRE TOURNAMENTS",
+                accent = VentaOrange,
+                actionLabel = "View All",
+                onAction = onOpenAllTournaments
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val modes = listOf<TournamentMode?>(null, TournamentMode.SOLO, TournamentMode.DUO, TournamentMode.SQUAD)
                 modes.forEach { mode ->
