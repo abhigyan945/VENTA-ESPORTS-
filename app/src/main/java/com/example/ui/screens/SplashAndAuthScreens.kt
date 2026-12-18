@@ -79,6 +79,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import com.example.R
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import com.google.firebase.auth.userProfileChangeRequest
 import com.example.data.firebase.attemptAutoSignIn
 import com.example.data.firebase.onGoogleSignInClicked
 import com.example.data.firebase.openAddGoogleAccountSettings
@@ -215,7 +218,7 @@ fun AuthScreen(
     initialOfferAddDeviceAccount: Boolean = false
 ) {
     val scope = rememberCoroutineScope()
-    val auth = com.google.firebase.Firebase.auth
+    val auth = Firebase.auth
     var isLogin by remember { mutableStateOf(false) }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -243,7 +246,7 @@ fun AuthScreen(
                 } else {
                     auth.createUserWithEmailAndPassword(accountEmail, password).await().also {
                         it.user?.updateProfile(
-                            com.google.firebase.auth.userProfileChangeRequest {
+                            userProfileChangeRequest {
                                 displayName = cleanName
                             }
                         )?.await()
