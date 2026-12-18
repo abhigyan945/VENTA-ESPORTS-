@@ -59,7 +59,7 @@ import com.example.data.model.RegistrationStatus
 import com.example.data.repository.VentaAdminRepository
 import com.example.data.repository.VentaPlayerRepository
 import com.example.ui.components.EsportsLoadingState
-import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.EmailAuthScreen
 import com.example.ui.screens.HelpSupportScreen
 import com.example.ui.screens.HomeDashboardScreen
 import com.example.ui.screens.LeaderboardScreen
@@ -135,7 +135,7 @@ fun VentaApp(auth: FirebaseAuth = Firebase.auth) {
 
     val user = currentUser
     if (user == null) {
-        AuthScreen(
+        EmailAuthScreen(
             onAuthSuccess = {
                 currentUser = auth.currentUser
             }
