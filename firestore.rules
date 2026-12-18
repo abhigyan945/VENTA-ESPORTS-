@@ -27,13 +27,12 @@ service cloud.firestore {
     // Bootstrapped Owner verified by email + email_verified == true
     function isOwner() {
       return isSignedIn() &&
-             request.auth.token.email == 'santosh74644uty@gmail.com' &&
+             request.auth.token.email == 'abhigyankumar899@gmail.com' &&
              request.auth.token.email_verified == true;
     }
 
     function isAdmin() {
-      return isSignedIn() &&
-             exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+      return false;
     }
 
     function isStaffOrOwner() {
