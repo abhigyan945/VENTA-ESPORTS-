@@ -513,6 +513,16 @@ fun AuthScreen(
                                 fontWeight = FontWeight.Bold
                             )
                         }
+                        if (selectedTab == 0) {
+                            Spacer(Modifier.height(12.dp))
+                            Text("OWNER ACCESS", color = VentaGold, style = MaterialTheme.typography.labelLarge)
+                            Spacer(Modifier.height(6.dp))
+                            GoogleSignInActionButton(
+                                label = "Owner Sign in with Google",
+                                isLoading = isLoading,
+                                onClick = ::launchInteractiveGoogleSignIn
+                            )
+                        }
                     }
                     else -> {
                         Text(
