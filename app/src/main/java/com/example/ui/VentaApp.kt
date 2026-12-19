@@ -156,6 +156,17 @@ fun VentaApp(
     }
 
     val user = currentUser
+    if (user != null &&
+        !com.example.data.firebase.isBootstrapOwnerUser(user) &&
+        !user.email.orEmpty().lowercase().endsWith("@players.ventaesports.app")
+    ) {
+        LaunchedEffect(user.uid) {
+            activeAuth.signOut()
+            currentUser = null
+        }
+        EsportsLoadingState("Switching to secure Player ID login...")
+        return
+    }
     if (user == null) {
         AuthScreen(
             onAuthSuccess = {
