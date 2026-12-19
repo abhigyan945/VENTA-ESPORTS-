@@ -218,9 +218,6 @@ fun AuthScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) {
-        CredentialManager.create(com.example.data.firebase.findActivityOrContext(context))
-    }
     val auth = remember { com.google.firebase.auth.FirebaseAuth.getInstance() }
 
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -282,6 +279,12 @@ fun AuthScreen(
     fun launchOwnerGoogleSignIn() {
         isLoading = true
         errorMessage = null
+        // Create CredentialManager only when Owner explicitly opens Google sign-in.
+        // This keeps Player Login/Create ID composables independent of Activity-only
+        // Google credential setup and allows them to render in previews/tests.
+        val credentialManager = CredentialManager.create(
+            com.example.data.firebase.findActivityOrContext(context)
+        )
         onGoogleSignInClicked(
             context = context,
             credentialManager = credentialManager,
