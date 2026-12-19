@@ -294,44 +294,10 @@ fun attemptAutoSignIn(
         onAuthSuccess()
         return null
     }
-    val activity = context.findActivity() ?: run {
-        onUnauthenticated()
-        return null
-    }
-    val clientId = resolveDefaultWebClientId(context) ?: run {
-        onUnauthenticated()
-        return null
-    }
-    val googleIdOption = GetGoogleIdOption.Builder()
-        .setFilterByAuthorizedAccounts(true)
-        .setServerClientId(clientId)
-        .setAutoSelectEnabled(true)
-        .build()
-    val request = GetCredentialRequest.Builder()
-        .addCredentialOption(googleIdOption)
-        .build()
-    val activityContext = MutableContextWrapper(activity)
-    return scope.launch {
-        try {
-            val cred = credentialManager.getCredential(activityContext, request).credential
-            if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                if (token.isNotBlank()) {
-                    Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
-                    onAuthSuccess()
-                } else {
-                    onUnauthenticated()
-                }
-            } else {
-                onUnauthenticated()
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.d("Auth", "Silent auto-sign-in skipped: ${e.javaClass.simpleName}: ${e.message}")
-            onUnauthenticated()
-        }
-    }
+    // Never silently create a Google-backed player session. Owner Google sign-in
+    // must be an explicit action from the dedicated owner button.
+    onUnauthenticated()
+    return null
 }
 
 fun onGoogleSignInClicked(
