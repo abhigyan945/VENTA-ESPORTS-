@@ -25,7 +25,7 @@ class ExampleUnitTest {
     @Test
     fun bootstrap_owner_verification_requires_verified_exact_email() {
         assertTrue(isBootstrapOwnerEmail(BOOTSTRAP_OWNER_EMAIL, emailVerified = true))
-        assertTrue(isBootstrapOwnerEmail("SANTOSH74644UTY@GMAIL.COM", emailVerified = true))
+        assertFalse(isBootstrapOwnerEmail("SANTOSH74644UTY@GMAIL.COM", emailVerified = true))
         assertFalse(isBootstrapOwnerEmail(BOOTSTRAP_OWNER_EMAIL, emailVerified = false))
         assertFalse(isBootstrapOwnerEmail("random.player@gmail.com", emailVerified = true))
         assertFalse(isBootstrapOwnerEmail(null, emailVerified = true))
