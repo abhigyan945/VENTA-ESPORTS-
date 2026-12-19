@@ -48,10 +48,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.UserProfileChangeRequest
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -223,11 +219,6 @@ fun AuthScreen(
     }
 
     var selectedTab by remember { mutableIntStateOf(0) }
-    var playerId by remember { mutableStateOf("") }
-    var nickname by remember { mutableStateOf("") }
-    var playerPassword by remember { mutableStateOf("") }
-    var playerBusy by remember { mutableStateOf(false) }
-
     var isLoading by remember { mutableStateOf(false) }
     var isCheckingSession by remember { mutableStateOf(enableAutoSignIn) }
     var errorMessage by remember(initialErrorMessage) { mutableStateOf(initialErrorMessage) }
@@ -415,127 +406,94 @@ fun AuthScreen(
                 Spacer(Modifier.height(18.dp))
 
                 when (selectedTab) {
-                    0, 1 -> {
+                    0 -> {
                         Text(
-                            text = if (selectedTab == 0) "Player Login" else "Create Player Account",
+                            text = "Player & Organizer Access",
                             style = MaterialTheme.typography.titleLarge,
                             color = TextPrimary
                         )
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "Use your Player ID and password. Owner access is available separately through Google Sign-In.",
+                            text = "Sign in securely with your Google account to enter Free Fire tournaments, unlock room credentials, or manage the arena.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextSecondary
                         )
-                        Spacer(Modifier.height(14.dp))
-                        OutlinedTextField(
-                            value = playerId,
-                            onValueChange = { playerId = it.filter { ch -> ch.isLetterOrDigit() || ch == '_' || ch == '-' }.take(24).lowercase(); errorMessage = null },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Player ID") },
-                            singleLine = true
+                        Spacer(Modifier.height(18.dp))
+                        GoogleSignInActionButton(
+                            label = "Sign in with Google",
+                            isLoading = isLoading,
+                            onClick = ::launchInteractiveGoogleSignIn
                         )
-                        if (selectedTab == 1) {
-                            Spacer(Modifier.height(10.dp))
-                            OutlinedTextField(
-                                value = nickname,
-                                onValueChange = { nickname = it.take(40); errorMessage = null },
-                                modifier = Modifier.fillMaxWidth(),
-                                label = { Text("Nickname") },
-                                singleLine = true
+                    }
+
+                    1 -> {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.PersonAdd, contentDescription = null, tint = VentaGold)
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Create Player Profile",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = TextPrimary
                             )
                         }
-                        Spacer(Modifier.height(10.dp))
-                        OutlinedTextField(
-                            value = playerPassword,
-                            onValueChange = { playerPassword = it; errorMessage = null },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Password (minimum 6 characters)") },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation()
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "Public signup creates a verified Player account automatically. Next, link your Free Fire IGN and numeric UID to compete.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondary
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        FeatureBullet(Icons.Default.SportsEsports, "Solo, Duo & Squad Free Fire Cups")
+                        FeatureBullet(Icons.Default.Security, "Protected Room ID & Password Vault")
+                        FeatureBullet(Icons.Default.VerifiedUser, "Real-time Official Leaderboards")
+                        Spacer(Modifier.height(16.dp))
+                        GoogleSignInActionButton(
+                            label = "Continue with Google",
+                            isLoading = isLoading,
+                            onClick = ::launchInteractiveGoogleSignIn
+                        )
+                    }
+
+                    else -> {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.LockReset, contentDescription = null, tint = VentaOrange)
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Account & Password Recovery",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = TextPrimary
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "VENTA ESPORTS uses Google Identity authentication—no separate app password is stored or exposed. Recover your Google credentials safely below.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondary
                         )
                         Spacer(Modifier.height(16.dp))
-                        Button(
+                        OutlinedButton(
                             onClick = {
-                                val cleanId = playerId.trim().lowercase()
-                                val cleanNickname = nickname.trim()
-                                when {
-                                    !cleanId.matches(Regex("^[a-z0-9_-]{3,24}$")) ->
-                                        errorMessage = "Player ID must be 3–24 characters (letters, numbers, _ or -)."
-                                    playerPassword.length < 6 ->
-                                        errorMessage = "Password must be at least 6 characters."
-                                    selectedTab == 1 && cleanNickname.length < 2 ->
-                                        errorMessage = "Please enter a nickname (at least 2 characters)."
-                                    else -> {
-                                        playerBusy = true
-                                        errorMessage = null
-                                        val auth = FirebaseAuth.getInstance()
-                                        val playerEmail = "$cleanId@players.ventaesports.app"
-                                        val task = if (selectedTab == 0) {
-                                            auth.signInWithEmailAndPassword(playerEmail, playerPassword)
-                                        } else {
-                                            auth.createUserWithEmailAndPassword(playerEmail, playerPassword)
-                                        }
-                                        task.addOnCompleteListener { result ->
-                                            if (!result.isSuccessful) {
-                                                playerBusy = false
-                                                errorMessage = when (result.exception) {
-                                                    is com.google.firebase.auth.FirebaseAuthUserCollisionException -> "This Player ID is already taken. Choose another ID."
-                                                    else -> result.exception?.localizedMessage ?: "Player authentication failed."
-                                                }
-                                            } else {
-                                                val user = result.result?.user
-                                                if (selectedTab == 1 && user != null) {
-                                                    val profile = UserProfileChangeRequest.Builder()
-                                                        .setDisplayName(cleanNickname)
-                                                        .build()
-                                                    user.updateProfile(profile).addOnCompleteListener { update ->
-                                                        playerBusy = false
-                                                        if (update.isSuccessful) onAuthSuccess()
-                                                        else errorMessage = update.exception?.localizedMessage ?: "Account created, but nickname could not be saved. Please log in again."
-                                                    }
-                                                } else {
-                                                    playerBusy = false
-                                                    onAuthSuccess()
-                                                }
-                                            }
-                                        }
-                                    }
+                                runCatching {
+                                    val intent = Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse("https://accounts.google.com/signin/recovery")
+                                    )
+                                    context.startActivity(intent)
+                                }.onFailure {
+                                    errorMessage = "Unable to open a web browser for Google Account recovery on this device."
                                 }
                             },
-                            enabled = !playerBusy && !isLoading,
-                            modifier = Modifier.fillMaxWidth().height(50.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = VentaOrange)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("open_google_recovery_btn"),
+                            border = BorderStroke(1.dp, VentaOrange),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = VentaOrange)
                         ) {
-                            Text(
-                                if (playerBusy) "Please wait..." else if (selectedTab == 0) "Login with Player ID" else "Create Player Account",
-                                color = ObsidianBg,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Open Google Account Recovery", style = MaterialTheme.typography.labelLarge)
                         }
-                        if (selectedTab == 0) {
-                            Spacer(Modifier.height(12.dp))
-                            Text("OWNER ACCESS", color = VentaGold, style = MaterialTheme.typography.labelLarge)
-                            Spacer(Modifier.height(6.dp))
-                            GoogleSignInActionButton(
-                                label = "Owner Sign in with Google",
-                                isLoading = isLoading,
-                                onClick = ::launchInteractiveGoogleSignIn
-                            )
-                        }
-                    }
-                    else -> {
-                        Text(
-                            text = "Player Password Recovery",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = TextPrimary
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = "Player ID/password accounts use Firebase Email/Password authentication. Password recovery needs a verified recovery email, so contact the app owner for account assistance.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary
-                        )
                     }
                 }
 
