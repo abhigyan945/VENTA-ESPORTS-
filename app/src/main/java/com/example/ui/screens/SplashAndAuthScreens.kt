@@ -218,7 +218,6 @@ fun AuthScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val auth = remember { com.google.firebase.auth.FirebaseAuth.getInstance() }
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var nickname by remember { mutableStateOf("") }
@@ -247,6 +246,9 @@ fun AuthScreen(
         errorMessage = null
         scope.launch {
             try {
+                // Resolve FirebaseAuth only when the player submits the form. AuthScreen
+                // must remain renderable in previews and UI tests without Firebase startup.
+                val auth = com.google.firebase.auth.FirebaseAuth.getInstance()
                 val result = if (selectedTab == 1) {
                     auth.createUserWithEmailAndPassword(playerEmail(cleanId), password).await()
                 } else {
@@ -294,7 +296,7 @@ fun AuthScreen(
                     isLoading = false
                     onAuthSuccess()
                 } else {
-                    auth.signOut()
+                    com.google.firebase.auth.FirebaseAuth.getInstance().signOut()
                     isLoading = false
                     errorMessage = "Access denied. Sirf authorized Owner Google account login kar sakta hai."
                 }
