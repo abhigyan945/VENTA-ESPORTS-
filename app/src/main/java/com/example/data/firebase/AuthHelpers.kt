@@ -50,7 +50,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.security.MessageDigest
 
-const val BOOTSTRAP_OWNER_EMAIL = "santosh74644uty@gmail.com"
+const val BOOTSTRAP_OWNER_EMAIL = "abhigyankumar899@gmail.com"
 
 enum class AppUserRole {
     OWNER,
