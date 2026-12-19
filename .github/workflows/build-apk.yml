@@ -286,3 +286,5 @@ jobs:
           fi
 
 # Rebuild after restoring the original Google sign-in flow.
+
+# Rebuild after Firebase OAuth fingerprint update.
