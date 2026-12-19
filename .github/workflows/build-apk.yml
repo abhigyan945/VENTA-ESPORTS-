@@ -285,3 +285,5 @@ jobs:
               --title "$RELEASE_TITLE" \
               --notes "$RELEASE_NOTES"
           fi
+
+# Rebuild after restoring the original Google sign-in flow.

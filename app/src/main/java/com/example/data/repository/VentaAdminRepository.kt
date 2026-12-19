@@ -598,8 +598,18 @@ class VentaAdminRepository(
             )
             val booyah = safePlacement == 1L
 
-            db.collection("results").document(resultId).set(
-                mapOf(
+            val resultRef = db.collection("results").document(resultId)
+            val userRef = db.collection("users").document(participantId)
+            val shouldNotify = db.runTransaction { tx ->
+                val previousResult = tx.get(resultRef)
+                val userSnapshot = tx.get(userRef)
+                val wasPublished = previousResult.getBoolean("published") == true
+                val previousKills = if (wasPublished) previousResult.getLong("kills") ?: 0L else 0L
+                val previousPoints = if (wasPublished) previousResult.getLong("totalPoints") ?: 0L else 0L
+                val previousWin = wasPublished && previousResult.getBoolean("booyah") == true
+                val previousMatches = if (wasPublished) 1L else 0L
+
+                val resultPayload = mapOf(
                     "tournamentId" to tournament.id,
                     "tournamentTitle" to tournament.title,
                     "matchId" to matchId,
@@ -614,26 +624,35 @@ class VentaAdminRepository(
                     "totalPoints" to totalPts,
                     "booyah" to booyah,
                     "published" to published,
-                    "createdAt" to FieldValue.serverTimestamp(),
+                    "createdAt" to (previousResult.getTimestamp("createdAt") ?: FieldValue.serverTimestamp()),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+                tx.set(resultRef, resultPayload)
 
-            if (published) {
-                runCatching {
-                    val userRef = db.collection("users").document(participantId)
-                    if (userRef.get().await().exists()) {
-                        userRef.update(
-                            mapOf(
-                                "matchesPlayed" to FieldValue.increment(1L),
-                                "totalKills" to FieldValue.increment(safeKills),
-                                "wins" to FieldValue.increment(if (booyah) 1L else 0L),
-                                "totalPoints" to FieldValue.increment(totalPts),
-                                "updatedAt" to FieldValue.serverTimestamp()
-                            )
-                        ).await()
-                    }
+                if (userSnapshot.exists() && (wasPublished || published)) {
+                    val currentMatches = userSnapshot.getLong("matchesPlayed") ?: 0L
+                    val currentKills = userSnapshot.getLong("totalKills") ?: 0L
+                    val currentWins = userSnapshot.getLong("wins") ?: 0L
+                    val currentPoints = userSnapshot.getLong("totalPoints") ?: 0L
+                    val nextMatches = (currentMatches + (if (published) 1L else 0L) - previousMatches).coerceAtLeast(0L)
+                    val nextKills = (currentKills + (if (published) safeKills else 0L) - previousKills).coerceAtLeast(0L)
+                    val nextWins = (currentWins + (if (published && booyah) 1L else 0L) - (if (previousWin) 1L else 0L)).coerceAtLeast(0L)
+                    val nextPoints = (currentPoints + (if (published) totalPts else 0L) - previousPoints).coerceAtLeast(0L)
+                    tx.update(
+                        userRef,
+                        mapOf(
+                            "matchesPlayed" to nextMatches,
+                            "totalKills" to nextKills,
+                            "wins" to nextWins,
+                            "totalPoints" to nextPoints,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
                 }
+                published && !wasPublished
+            }.await()
+
+            if (shouldNotify) {
                 sendBroadcastNotification(
                     title = "Results Published: ${tournament.title}",
                     body = "$participantName scored $totalPts pts ($safeKills kills, #$safePlacement).",
