@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun OwnerLogin() {
+    val context = androidx.compose.ui.platform.LocalContext.current
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("Owner account must be provisioned in Firebase first.") }
@@ -67,7 +68,7 @@ private fun OwnerLogin() {
         Spacer(Modifier.height(16.dp))
         Button(
             onClick = {
-                val app = FirebaseApp.getApps(androidx.compose.ui.platform.LocalContext.current).firstOrNull()
+                val app = FirebaseApp.getApps(context).firstOrNull()
                 if (app == null) {
                     message = "Firebase setup pending: add the Admin app's google-services.json."
                 } else if (username.isBlank() || password.isBlank()) {
