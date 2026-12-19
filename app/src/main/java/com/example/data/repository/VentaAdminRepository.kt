@@ -600,9 +600,7 @@ class VentaAdminRepository(
 
             val resultRef = db.collection("results").document(resultId)
             val userRef = db.collection("users").document(participantId)
-            var shouldNotify = false
-
-            db.runTransaction { tx ->
+            val shouldNotify = db.runTransaction { tx ->
                 val previousResult = tx.get(resultRef)
                 val userSnapshot = tx.get(userRef)
                 val wasPublished = previousResult.getBoolean("published") == true
@@ -651,8 +649,7 @@ class VentaAdminRepository(
                         )
                     )
                 }
-                shouldNotify = published && !wasPublished
-                null
+                published && !wasPublished
             }.await()
 
             if (shouldNotify) {
