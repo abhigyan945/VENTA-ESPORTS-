@@ -103,32 +103,33 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun auth_screen_tabs_and_error_banner_work() {
+    fun auth_screen_has_separate_player_and_owner_login_paths() {
         composeRule.setContent {
             VentaEsportsTheme {
                 AuthScreen(
                     onAuthSuccess = {},
                     enableAutoSignIn = false,
-                    initialErrorMessage = "No Google account is signed into this mobile device.",
-                    initialOfferAddDeviceAccount = true
+                    initialErrorMessage = "Authentication test message"
                 )
             }
         }
         composeRule.waitForIdle()
-
         composeRule.onNodeWithTag("auth_error_banner").assertExists()
-        composeRule.onNodeWithText("No Google account is signed into this mobile device.").assertExists()
-        composeRule.onNodeWithTag("add_device_google_account_btn").assertIsEnabled()
-        composeRule.onNodeWithTag("google_sign_in_button").assertIsEnabled()
+        composeRule.onNodeWithText("Authentication test message").assertExists()
+        composeRule.onNodeWithText("Player Login").assertExists()
+        composeRule.onNodeWithText("Login").assertExists()
 
-        composeRule.onNodeWithTag("auth_tab_signup").performClick()
+        composeRule.onNodeWithText("Create ID").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Create Player Profile").assertExists()
-        composeRule.onNodeWithTag("google_sign_in_button").assertIsEnabled()
+        composeRule.onNodeWithText("Create your Player Account").assertExists()
+        composeRule.onNodeWithText("Nickname").assertExists()
+        composeRule.onNodeWithText("Player ID").assertExists()
+        composeRule.onNodeWithText("Create Player Account").assertExists()
 
-        composeRule.onNodeWithTag("auth_tab_recovery").performClick()
+        composeRule.onNodeWithText("Owner").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("open_google_recovery_btn").assertIsEnabled()
+        composeRule.onNodeWithText("Owner / Admin Access").assertExists()
+        composeRule.onNodeWithTag("google_sign_in_button").assertIsEnabled()
     }
 
     @Test
