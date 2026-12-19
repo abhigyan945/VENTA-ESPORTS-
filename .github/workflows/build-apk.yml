@@ -186,7 +186,6 @@ jobs:
         run: ./gradlew :app:assembleDebug :app:bundleDebug --no-daemon --stacktrace
 
       - name: Build Signed Release APK and AAB (when release keystore secrets exist)
-        if: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' && secrets.STORE_PASSWORD != '' && secrets.KEY_PASSWORD != '' }}
         shell: bash
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
