@@ -93,6 +93,8 @@ import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VentaGold
 import com.example.ui.theme.VentaOrange
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 @Composable
 fun VentaSplashScreen(onSplashFinished: () -> Unit) {
