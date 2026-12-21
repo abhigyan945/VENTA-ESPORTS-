@@ -227,6 +227,8 @@ data class Announcement(
     val tournamentId: String? = null,
     val pinned: Boolean = false,
     val published: Boolean = true,
+    // Optional date-only calendar entry selected by the Owner (epoch millis at local day start).
+    val calendarDateMillis: Long? = null,
     val createdBy: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
