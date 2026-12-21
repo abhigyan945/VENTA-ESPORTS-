@@ -87,6 +87,9 @@ import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VentaGold
 import com.example.ui.theme.VentaOrange
 import com.example.ui.viewmodel.UiState
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun HomeDashboardScreen(
@@ -403,6 +406,14 @@ fun HomeDashboardScreen(
                                 Text(
                                     text = ann.category,
                                     style = MaterialTheme.typography.labelSmall,
+                                    color = VentaGold
+                                )
+                            }
+                            ann.calendarDateMillis?.let { dateMillis ->
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = "CALENDAR • " + SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(dateMillis)),
+                                    style = MaterialTheme.typography.labelMedium,
                                     color = VentaGold
                                 )
                             }
